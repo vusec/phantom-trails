@@ -1,0 +1,6 @@
+*
+!../ArchSim
+!../AFL
+!../llvm
+!../Fuzzer
+!../C910

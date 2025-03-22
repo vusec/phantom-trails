@@ -1,0 +1,37 @@
+FROM ubuntu:22.04
+WORKDIR /fuzz
+
+# Dependencies we need to install the dependencies
+RUN apt-get update && \
+    apt-get -y install nano fish zsh build-essential git autoconf automake \
+        autotools-dev python3 gdb libmpc-dev libmpfr-dev libgmp-dev texinfo gperf \
+        libtool patchutils bc zlib1g-dev libexpat-dev flex bison gawk help2man sudo \
+        lld psmisc lldb python3-pip curl ninja-build cmake lld \
+        device-tree-compiler liblldb-dev vim linux-tools-common linux-tools-generic dwarves gcc
+
+# Save GDB History and configure the TUI border to be ASCII. For whatever
+# reason, the GDB TUI border bugs out visually in a container, but works if
+# it's set to ASCII
+RUN echo 'set history save on' >> /root/.gdbinit
+RUN echo 'set tui border-kind ascii' >> /root/.gdbinit
+
+# Install Rust
+COPY C910/build-scripts/install-rust.sh /build-scripts/install-rust.sh
+RUN /build-scripts/install-rust.sh
+
+# Install Radare2, used for debugging and dumping input program instructions
+RUN git clone --depth=1 https://github.com/radareorg/radare2.git
+RUN cd radare2; sys/install.sh
+
+# Install the T-Head semiconductor RISC-V toolchain, we need this to compile
+# the bootstrapping code
+RUN git clone --depth=1 https://github.com/XUANTIE-RV/xuantie-gnu-toolchain
+RUN cd xuantie-gnu-toolchain; mkdir /opt/riscv && ./configure --disable-gdb --prefix=/opt/riscv && make -j`nproc`
+ENV PATH="/opt/riscv/bin:$PATH"
+
+# Install Verilator
+COPY C910/build-scripts/install-verilator.sh /build-scripts/install-verilator.sh
+RUN bash -x /build-scripts/install-verilator.sh
+
+# Fix messed up default LLDB installation.
+RUN ln -s /usr/lib/llvm-14/lib/python3.10/dist-packages/lldb/* /usr/lib/python3/dist-packages/lldb/

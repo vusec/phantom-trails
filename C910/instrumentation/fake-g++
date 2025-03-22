@@ -1,0 +1,2 @@
+#!/bin/bash
+cat ${CLANG_CPP_ARGS_FILE} | xargs /fuzzer/afl/afl-clang-fast++ "$@"

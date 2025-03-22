@@ -13,3 +13,6 @@
 [submodule "riscv-transient-attacks"]
 	path = Samples
 	url = git@github.com:vusec/riscv-transient-attacks
+[submodule "C910/cpus/c910"]
+	path = C910/c910-upstream
+	url = git@github.com:vusec/hw-fuzzing-openc910.git

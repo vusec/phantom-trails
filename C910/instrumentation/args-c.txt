@@ -1,0 +1,16 @@
+-fbracket-depth=1024
+-fsanitize=memory
+-fsanitize-blacklist=/afl_path/dfsanlist.txt
+-nostdinc++
+-nostdlib++
+-stdlib=libc++
+-isystem
+/clang/libcxx/include/x86_64-unknown-linux-gnu/c++/v1/
+-isystem
+/clang/libcxx/include/c++/v1/
+-L/clang/libcxx-build/lib/
+-Wl,-rpath,/clang/libcxx/lib
+-lc++
+-march=native
+-O3
+-fuse-ld=lld

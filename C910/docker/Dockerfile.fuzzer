@@ -1,0 +1,45 @@
+FROM phantom-trails.c910.sim
+
+WORKDIR /fuzz/
+
+COPY Fuzzer /driver/Fuzzer/
+
+# Install fuzzer
+COPY Fuzzer /driver/Fuzzer/
+COPY /C910/build-scripts/install-fuzzer.sh /build-scripts/install-fuzzer.sh
+RUN cd /driver/Fuzzer; bash -x /build-scripts/install-fuzzer.sh
+ENV PATH="/driver/Fuzzer/target/release/:$PATH"
+
+# Build Spike
+COPY ArchSim/spike /driver/ArchSim/spike
+
+RUN cd /driver/ArchSim/spike; bash build-spike.sh
+
+# Build our Spike wrapper
+# Do this after spike so we don't have to wait ages for spike
+# to build if we want to make a small change to our wrapper
+COPY ArchSim/wrapper /driver/ArchSim/wrapper
+RUN cd /driver/ArchSim/wrapper ; bash build-wrapper.sh
+
+ENV LANG=C LC_ALL=C
+# Copy fuzz driver.
+COPY C910/sim-driver/ /driver/
+COPY /C910/build-scripts/build-driver.sh /build-scripts/build-driver.sh
+COPY /C910/build-scripts/gen-dump-code.py /build-scripts/gen-dump-code.py
+
+# Build the fuzz driver
+#COPY InstGen /driver/InstGen/
+#ENV AFL_CUSTOM_MUTATOR_LIBRARY="/driver/InstGen/Mutator.so"
+#ENV AFL_CUSTOM_MUTATOR_ONLY=1
+RUN bash -x /build-scripts/build-driver.sh
+
+# Build bootstrap code
+COPY C910/programs programs
+RUN cd programs; make init.bin
+
+# Copy input generation scripts
+COPY /C910/build-scripts/setup-inputs.sh /build-scripts/setup-inputs.sh
+RUN bash /build-scripts/setup-inputs.sh
+
+# Copy actual fuzz script and associated utilities
+COPY C910/utils/ /fuzz/

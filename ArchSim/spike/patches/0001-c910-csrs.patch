@@ -1,0 +1,44 @@
+diff --git a/riscv/insns/csrrs.h b/riscv/insns/csrrs.h
+index 7632d1f4..28490d86 100644
+--- a/riscv/insns/csrrs.h
++++ b/riscv/insns/csrrs.h
+@@ -1,8 +1,10 @@
+-bool write = insn.rs1() != 0;
+-int csr = validate_csr(insn.csr(), write);
+-reg_t old = p->get_csr(csr, insn, write);
+-if (write) {
+-  p->put_csr(csr, old | RS1);
++if (insn.csr() < 0x7C0 || insn.csr() > 0x7F3) {
++    bool write = insn.rs1() != 0;
++    int csr = validate_csr(insn.csr(), write);
++    reg_t old = p->get_csr(csr, insn, write);
++    if (write) {
++      p->put_csr(csr, old | RS1);
++    }
++    WRITE_RD(sext_xlen(old));
++    serialize();
+ }
+-WRITE_RD(sext_xlen(old));
+-serialize();
+diff --git a/riscv/insns/csrrsi.h b/riscv/insns/csrrsi.h
+index 9acfcfcf..36cfe8e1 100644
+--- a/riscv/insns/csrrsi.h
++++ b/riscv/insns/csrrsi.h
+@@ -1,8 +1,10 @@
+-bool write = insn.rs1() != 0;
+-int csr = validate_csr(insn.csr(), write);
+-reg_t old = p->get_csr(csr, insn, write);
+-if (write) {
+-  p->put_csr(csr, old | insn.rs1());
++if (insn.csr() < 0x7C0 || insn.csr() > 0x7F3) {
++    bool write = insn.rs1() != 0;
++    int csr = validate_csr(insn.csr(), write);
++    reg_t old = p->get_csr(csr, insn, write);
++    if (write) {
++      p->put_csr(csr, old | insn.rs1());
++    }
++    WRITE_RD(sext_xlen(old));
++    serialize();
+ }
+-WRITE_RD(sext_xlen(old));
+-serialize();

@@ -1,0 +1,29 @@
+FROM phantom-trails.c910.base
+WORKDIR /clang
+
+# Copy our own LLVM to the docker container.
+COPY llvm /clang/llvm
+
+# Build a new Clang that can get a libc++ compiled with DFSan.
+RUN mkdir -p build && cd build && \
+    cmake -DLLVM_ENABLE_PROJECTS="clang;lld" -GNinja ../llvm/llvm \
+          -DLLVM_ENABLE_RUNTIMES="libcxx;libcxxabi;compiler-rt" \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DLLVM_USE_LINKER=lld \
+          -DLLVM_PARALLEL_LINK_JOBS=1 \
+          -DLIBCXX_CXX_FLAGS="-fsanitize=memory" \
+          -DCMAKE_INSTALL_PREFIX=/clang/inst \
+          -DLLVM_TARGETS_TO_BUILD="X86;RISCV" \
+          -DCLANG_ENABLE_STATIC_ANALYZER=OFF \
+          -DCLANG_ENABLE_ARCMT=OFF && \
+    ninja -l16 && ninja install -l16
+
+# Compile a libc++ version with DFSan.
+RUN mkdir -p libcxx && mkdir libcxx-build && cd libcxx-build && \
+    cmake -GNinja -S ../llvm/runtimes \
+    -DCMAKE_C_COMPILER=/clang/inst/bin/clang \
+    -DCMAKE_CXX_COMPILER=/clang/inst/bin/clang++ \
+    -DLLVM_USE_SANITIZER="Memory" \
+    -DCMAKE_INSTALL_PREFIX=/clang/libcxx \
+    -DLLVM_ENABLE_RUNTIMES="libcxx;libcxxabi" ; \
+    ninja cxx cxxabi && ninja -l16 install

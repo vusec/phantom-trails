@@ -1,0 +1,49 @@
+FROM phantom-trails.c910.llvm
+
+# Copy chip src over
+WORKDIR /fuzz/
+COPY C910/c910-upstream /fuzz/cpu
+
+# Run build system of the chip
+ENV CODE_BASE_PATH=/fuzz/cpu/RTL_FACTORY/
+RUN echo /fuzz/cpu/*_RTL_FACTORY && mv -v /fuzz/cpu/*_RTL_FACTORY /fuzz/cpu/RTL_FACTORY && \
+    mkdir -p /fuzz/cpu/smart_run/work && \
+    cd /fuzz/cpu/smart_run/work && \
+    verilator -O3 --x-assign fast --x-initial fast -CFLAGS "-fno-omit-frame-pointer" -Wno-fatal -Wno-BLKANDNBLK -cc \
+      --top-module top -f ../logical/filelists/sim_fuzz.fl +define+NO_DUMP && \
+    cd /fuzz/ && ln -s /fuzz/cpu/smart_run/work/obj_dir objs && \
+    sed -i 's/private:/public:/' ./objs/Vtop.h
+
+# Build AFL++
+WORKDIR /fuzzer
+COPY AFL /fuzzer/afl
+ENV PATH="/clang/inst/bin/:${PATH}"
+# Build AFL++ itself. Make sure we disable the DFSan feedback as we don't
+# build AFL++ itself with DFSan
+RUN cd afl && HWFUZZ_COVERAGE=Toggle HWFUZZ_NO_DFSAN=1 make clean && HWFUZZ_NO_DFSAN=1 make -j32 all
+
+WORKDIR /fuzz/
+
+# Setup our AFL++ fake compiler
+ENV AFL_PATH="/afl_path"
+ENV PATH="${AFL_PATH}:${PATH}"
+ENV CLANG_C_ARGS_FILE="${AFL_PATH}/args-c.txt"
+ENV CLANG_CPP_ARGS_FILE="${AFL_PATH}/args-cpp.txt"
+RUN mkdir -p "${AFL_PATH}"
+COPY C910/instrumentation/args-c.txt "${AFL_PATH}/args.txt"
+COPY C910/instrumentation/args-cpp.txt "${AFL_PATH}/args-cpp.txt"
+COPY C910/instrumentation/fake-g++ "${AFL_PATH}/g++"
+COPY C910/instrumentation/fake-gcc "${AFL_PATH}/gcc"
+COPY C910/instrumentation/dfsanlist.txt "${AFL_PATH}/dfsanlist.txt"
+
+ENV HWFUZZ_COVERAGE=Toggle
+
+# Disable taint feedback on load as it's slow
+ENV HWFUZZ_NO_LOAD=1
+
+# Disable coverage feedback with blocks as it's also slow
+ENV HWFUZZ_NO_BLOCKS=1
+ENV HWFUZZ_NO_SELECT=4
+
+# Build the verilator model
+RUN cd ./cpu/smart_run/work/obj_dir ; make -f Vtop.mk -j`nproc`

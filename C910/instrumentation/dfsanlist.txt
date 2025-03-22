@@ -1,0 +1,2 @@
+fun:__afl_manual_init=uninstrumented
+fun:__afl_manual_init=discard
