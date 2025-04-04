@@ -14,30 +14,6 @@
 #define RET_RAW_BYTES 0x00008067U
 #define RET_MASK 0x000FFFFFU
 
-typedef uint64_t insn_bits_t;
-/// Extracted from the ISA decoder.
-class insn_t {
-public:
-  insn_t() = default;
-  insn_t(insn_bits_t bits) : b(bits) {}
-  insn_bits_t bits() { return b; }
-
-  int64_t sb_imm() {
-    return (x(8, 4) << 1) + (x(25, 6) << 5) + (x(7, 1) << 11) +
-           (imm_sign() << 12);
-  }
-
-private:
-  insn_bits_t b;
-  uint64_t x(int lo, int len) {
-    return (b >> lo) & ((insn_bits_t(1) << len) - 1);
-  }
-  uint64_t xs(int lo, int len) {
-    return int64_t(b) << (64 - lo - len) >> (64 - len);
-  }
-  uint64_t imm_sign() { return xs(31, 1); }
-};
-
 /// Contains all the information needed for deduplication/triaging.
 struct CrashInfo {
   bool taintFound = false;
