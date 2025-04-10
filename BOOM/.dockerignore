@@ -1,1 +1,16 @@
-results
+*
+**/.git
+!./ArchSim
+!./AFL
+!./BOOM
+!./llvm
+!./Fuzzer
+!./Samples
+./ArchSim/riscv-isa-sim/.git
+./AFL/.git
+./BOOM/.git
+./BOOM/results
+./llvm/.git
+./Fuzzer/.git
+./Fuzzer/LibAFL.git
+./Samples/.git

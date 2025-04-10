@@ -1,7 +1,7 @@
 set -e
 
 cd riscv-isa-sim
-git apply ../processor.patch
+patch -p1 <  ../processor.patch
 
 COMMON_FLAGS="-O3 -static-libstdc++ -static-libgcc -fPIC"
 

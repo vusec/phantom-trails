@@ -47,7 +47,7 @@ RUN mv /chipyard/.conda-env/bin/verilator /chipyard/.conda-env/bin/old-verilator
     ln -s /usr/bin/verilator/ /chipyard/.conda-env/bin/verilator
 
 WORKDIR /chipyard
-COPY patches /patches
+COPY BOOM/patches /patches
 ENV PATCHES_PATH=/patches
 # Patch some horrible bugs across chipyard's build system.
 RUN git apply /patches/riscv-build-script.patch
@@ -120,7 +120,7 @@ ENV AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES=1 \
 ENV HWFUZZ_COVERAGE=$COVERAGE
 
 # Create fake compiler.
-COPY instrumentation /fake-compiler
+COPY BOOM/instrumentation /fake-compiler
 WORKDIR /fake-compiler
 RUN --security=insecure ./build-fake-g++.sh
 # Install fake compiler.
@@ -139,7 +139,7 @@ SHELL ["conda", "run", "--no-capture-output", "-p",  "/chipyard/.conda-env", "/b
 
 # Copy over handy scripts.
 WORKDIR /scripts
-COPY scripts/hex2bin /scripts/hex2bin
+COPY BOOM/scripts/hex2bin /scripts/hex2bin
 ENV PATH="/scripts/:${PATH}"
 
 # Build RISC-V binaries.
@@ -153,7 +153,7 @@ COPY Fuzzer/FuzzerAPI.h /driver/Fuzzer/FuzzerAPI.h
 COPY Fuzzer/FuzzerCoverage.h /driver/Fuzzer/FuzzerCoverage.h
 
 # Add our custom BOOM wrapper to chipyard.
-COPY boom-wrapper /boom-wrapper
+COPY BOOM/boom-wrapper /boom-wrapper
 RUN ln -s /boom-wrapper /chipyard/generators/fuzz && \
     cat /boom-wrapper/build.sbt.addendum >> /chipyard/build.sbt
 # Use our own Makefile to generate the simulation.
@@ -169,7 +169,7 @@ RUN cd /boom-wrapper/init && make
 
 # Build the simulation.
 WORKDIR /chipyard/sims/verilator
-COPY scripts/phantom-trails /scripts/phantom-trails
+COPY BOOM/scripts/phantom-trails /scripts/phantom-trails
 RUN --security=insecure phantom-trails build -j${NPROCS} --sanitizer=$SANITIZER $(echo $BOOM_BUILD_FLAGS | sed "s/'//g")
 
 # Prepare for shell exec (default command).
@@ -177,17 +177,17 @@ RUN echo "source /chipyard/env.sh" >> ~/.bashrc
 ENV PATH /chipyard/.conda-env/bin:$PATH
 
 # ------- Install Fuzzer
-COPY docker/install-rust.sh /tmp/
+COPY BOOM/docker/install-rust.sh /tmp/
 RUN /tmp/install-rust.sh && rm /tmp/install-rust.sh
 
 # Install fuzzer.
 COPY Fuzzer /driver/Fuzzer/
-COPY docker/install-fuzzer.sh /driver/Fuzzer
+COPY BOOM/docker/install-fuzzer.sh /driver/Fuzzer
 RUN --security=insecure cd /driver/Fuzzer ; bash install-fuzzer.sh
 ENV PATH="/driver/Fuzzer/target/release/:$PATH"
 
 # Tell the fuzzer which bugs it needs to find.
-COPY expected_findings /chipyard/sims/verilator/expected_findings
+COPY BOOM/expected_findings /chipyard/sims/verilator/expected_findings
 ENV FUZZING_EXPECTED_LIST /chipyard/sims/verilator/expected_findings
 
 # Prepare for fuzzing.
@@ -197,7 +197,7 @@ RUN mkdir -p out
 RUN echo " " > in/seed.txt
 
 # Copy the rest of the scripts.
-COPY scripts /scripts
+COPY BOOM/scripts /scripts
 
 # ------- Default CMD
 CMD /bin/bash -c "source /root/.bashrc && fish || echo 'Bye!'"
