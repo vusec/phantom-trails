@@ -42,5 +42,6 @@ void setSpikeForbiddenRegion(uint64_t start, uint64_t end);
 ///                     region.
 /// @param initSize     Size of the initialization code.
 SimResult runSpikeSim(uint8_t *program, uint64_t programLen, uint64_t maxCycles,
-                      std::vector<std::pair<uint64_t, uint64_t>> codeRegions, uint64_t initSize = 0);
+                      std::vector<std::pair<uint64_t, uint64_t>> codeRegions,
+                      uint64_t initSize = 0);
 }

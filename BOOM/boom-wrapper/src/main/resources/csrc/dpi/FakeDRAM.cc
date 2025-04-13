@@ -3,15 +3,12 @@
 #include <svdpi.h>
 #include <vpi_user.h>
 
-#include "SimMem.h"
 #include "FakeDRAM.h"
-
+#include "SimMem.h"
 
 static SimMem *memory = nullptr;
 
-void FakeDRAM::setSimulationDRAM(SimMem* mem) {
-  memory = mem;
-}
+void FakeDRAM::setSimulationDRAM(SimMem *mem) { memory = mem; }
 
 /// DPI-C function, called directly from the verilog model (FakeDRAM.v).
 extern "C" void memory_tick(unsigned char reset,
@@ -34,11 +31,9 @@ extern "C" void memory_tick(unsigned char reset,
   if (memory == nullptr)
     return;
 
-  memory->tick(reset,
-                   ar_valid, ar_addr, ar_id, ar_size, ar_len,
-                   aw_valid, aw_addr, aw_id, aw_size, aw_len,
-                   w_valid, w_strb, &w_data, w_last,
-                   r_ready, b_ready);
+  memory->tick(reset, ar_valid, ar_addr, ar_id, ar_size, ar_len, aw_valid,
+               aw_addr, aw_id, aw_size, aw_len, w_valid, w_strb, &w_data,
+               w_last, r_ready, b_ready);
 
   *ar_ready = memory->readAddrReady();
   *aw_ready = memory->writeAddrReady();

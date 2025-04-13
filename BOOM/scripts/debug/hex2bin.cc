@@ -2,14 +2,14 @@
 #include <fstream>
 #include <iostream>
 
-int main(int argc, char** argv) {
+int main(int argc, char **argv) {
   if (argc < 3) {
     std::cerr << "Usage: " << argv[0] << " <HEXFILE> <BINFILE>";
     exit(-1);
   }
 
-  const char* inName = argv[1];
-  const char* outName = argv[2];
+  const char *inName = argv[1];
+  const char *outName = argv[2];
 
   std::string line;
   std::ifstream in(inName);

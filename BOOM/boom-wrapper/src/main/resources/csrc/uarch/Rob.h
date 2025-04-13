@@ -7,10 +7,8 @@
 #include <stdio.h>
 #include <vector>
 
-#include "top.h"
 #include "debug.h"
-
-
+#include "top.h"
 
 #ifdef SmallFuzzConfig
 #include "SmallBoom.h"
@@ -50,7 +48,7 @@
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__core__DOT__rob__DOT__rob_uop___05F##x##_edge_inst
 #define ROB_PHYS_DEST(x)                                                       \
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__core__DOT__rob__DOT__rob_uop___05F##x##_pdst
-#define ROB_DEST_TYPE(x)                                                      \
+#define ROB_DEST_TYPE(x)                                                       \
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__core__DOT__rob__DOT__rob_uop___05F##x##_dst_rtype
 
 // ROB bank #2
@@ -79,7 +77,7 @@
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__core__DOT__rob__DOT__rob_uop_1_##x##_edge_inst
 #define ROB_PHYS_DEST_2(x)                                                     \
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__core__DOT__rob__DOT__rob_uop_1_##x##_pdst
-#define ROB_DEST_TYPE_2(x)                                                    \
+#define ROB_DEST_TYPE_2(x)                                                     \
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__core__DOT__rob__DOT__rob_uop_1_##x##_dst_rtype
 
 // ROB general
@@ -138,14 +136,18 @@
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__core__DOT__rob_io_commit_uops_1_edge_inst
 
 // Comitting Instr (RoB bank #1)
-#define GET_COMMITTING_PC(top)                                                     \
-  ((getFetchQueuePc(top->rootp, top->rootp->ROB_COMMITTING_FTQ_IDX) & ~ROB_PC_LOB_MASK) +            \
-   (top->rootp->ROB_COMMITTING_PC & ROB_PC_LOB_MASK) - (top->rootp->ROB_COMMITTING_EDGE_INST * 2))
+#define GET_COMMITTING_PC(top)                                                 \
+  ((getFetchQueuePc(top->rootp, top->rootp->ROB_COMMITTING_FTQ_IDX) &          \
+    ~ROB_PC_LOB_MASK) +                                                        \
+   (top->rootp->ROB_COMMITTING_PC & ROB_PC_LOB_MASK) -                         \
+   (top->rootp->ROB_COMMITTING_EDGE_INST * 2))
 
 // Comitting Instr (RoB bank #2)
-#define GET_COMMITTING_PC_2(top)                                                   \
-  ((getFetchQueuePc(top->rootp, top->rootp->ROB_COMMITTING_FTQ_IDX_2) & ~ROB_PC_LOB_MASK) +          \
-   (top->rootp->ROB_COMMITTING_PC_2 & ROB_PC_LOB_MASK) - (top->rootp->ROB_COMMITTING_EDGE_INST_2 * 2))
+#define GET_COMMITTING_PC_2(top)                                               \
+  ((getFetchQueuePc(top->rootp, top->rootp->ROB_COMMITTING_FTQ_IDX_2) &        \
+    ~ROB_PC_LOB_MASK) +                                                        \
+   (top->rootp->ROB_COMMITTING_PC_2 & ROB_PC_LOB_MASK) -                       \
+   (top->rootp->ROB_COMMITTING_EDGE_INST_2 * 2))
 
 #endif
 
@@ -536,7 +538,6 @@ static constexpr const uint64_t getFetchQueuePc(const TOP *top,
   return 0;
 }
 
-
 /// Represents an entry in the ReOrder buffer.
 struct RobEntry {
   // Instruction information.
@@ -567,7 +568,7 @@ struct RobEntry {
         << "\"pc\": \"0x" << std::hex << pc << "\", "
         << "\"branchMask\": \"0x" << std::hex << brMask << "\", "
         << "\"destReg\": \"0x" << std::hex << dst << "\", "
-        << "\"dst_type\": \"0x"<< std::hex << (uint64_t)dst_type << "\""
+        << "\"dst_type\": \"0x" << std::hex << (uint64_t)dst_type << "\""
 #ifdef DebugConfig
         << ", "
         << "\"disasm\": \"DASM(" << std::hex << inst << ")\" "
@@ -606,7 +607,7 @@ struct RobState {
                  .exception = (bool)top->ROB_XCPT(i),                          \
                  .brMask = top->ROB_BR_MASK(i),                                \
                  .dst = top->ROB_PHYS_DEST(i),                                 \
-                 .dst_type = (uint8_t)(top->ROB_DEST_TYPE(i) & 0x3),                      \
+                 .dst_type = (uint8_t)(top->ROB_DEST_TYPE(i) & 0x3),           \
                  .robBank = 0,                                                 \
                  .robIdx = i};                                                 \
   entry[i][1] = {.pc = GET_ROB_PC_2(top, i),                                   \
@@ -617,7 +618,7 @@ struct RobState {
                  .exception = (bool)top->ROB_XCPT_2(i),                        \
                  .brMask = top->ROB_BR_MASK_2(i),                              \
                  .dst = top->ROB_PHYS_DEST_2(i),                               \
-                 .dst_type = (uint8_t)(top->ROB_DEST_TYPE_2(i) & 0x3),                    \
+                 .dst_type = (uint8_t)(top->ROB_DEST_TYPE_2(i) & 0x3),         \
                  .robBank = 1,                                                 \
                  .robIdx = i};
 #else
@@ -629,7 +630,7 @@ struct RobState {
                  .exception = (bool)top->ROB_XCPT(i),                          \
                  .brMask = top->ROB_BR_MASK(i),                                \
                  .dst = top->ROB_PHYS_DEST(i),                                 \
-                 .dst_type = (uint8_t)(top->ROB_DEST_TYPE(i) & 0x3),                      \
+                 .dst_type = (uint8_t)(top->ROB_DEST_TYPE(i) & 0x3),           \
                  .robBank = 0,                                                 \
                  .robIdx = i};                                                 \
   entry[i][1] = {0};
@@ -716,7 +717,7 @@ struct RobState {
   }
 
   RobEntry getHead() const { return entry[head][getHeadBank()]; }
-  bool isHead(const RobEntry& entry) const {
+  bool isHead(const RobEntry &entry) const {
     return entry.robIdx == head and entry.robBank == getHeadBank();
   }
 
@@ -774,10 +775,8 @@ struct RobState {
         if (i != head)
           first = false;
 
-
-        if (entry[i][j].dst * 8 == addr
-            and entry[i][j].valid
-            and entry[i][j].dst_type != DEST_UNUSED)
+        if (entry[i][j].dst * 8 == addr and entry[i][j].valid and
+            entry[i][j].dst_type != DEST_UNUSED)
           useTaintedRegister.push_back({i, j});
 
         // Found the tail, exit.
@@ -809,65 +808,64 @@ struct RobState {
   }
 };
 
-
 namespace rob {
-  static bool isCommitting(const TOP* top, int n) {
+static bool isCommitting(const TOP *top, int n) {
 #ifndef SmallFuzzConfig
-    return n == 0 ? top->COMMITTING_0 : top->COMMITTING_1;
+  return n == 0 ? top->COMMITTING_0 : top->COMMITTING_1;
 #else
   return top->COMMITTING_0;
 #endif
-  }
+}
 
-  /// Return a mask for each rob that indicates which entries are both valid and
-  /// busy in that rob at the given cycle.
-  static std::pair<uint32_t, uint32_t> getRobBusyMask(const TOP *top) {
-    uint32_t rob1 = 0, rob2 = 0;
+/// Return a mask for each rob that indicates which entries are both valid and
+/// busy in that rob at the given cycle.
+static std::pair<uint32_t, uint32_t> getRobBusyMask(const TOP *top) {
+  uint32_t rob1 = 0, rob2 = 0;
 
 #ifndef SmallFuzzConfig
-  #define GET_ROB_BUSY(i)                                                        \
-    rob1 |= ((bool)top->ROB_VAL(i) && (bool)top->ROB_BUSY(i)) << i;              \
-    rob2 |= ((bool)top->ROB_VAL_2(i) && (bool)top->ROB_BUSY_2(i)) << i;
+#define GET_ROB_BUSY(i)                                                        \
+  rob1 |= ((bool)top->ROB_VAL(i) && (bool)top->ROB_BUSY(i)) << i;              \
+  rob2 |= ((bool)top->ROB_VAL_2(i) && (bool)top->ROB_BUSY_2(i)) << i;
 #else
-  #define GET_ROB_BUSY(i)                                                        \
-    rob1 |= ((bool)top->ROB_VAL(i) && (bool)top->ROB_BUSY(i)) << i;
+#define GET_ROB_BUSY(i)                                                        \
+  rob1 |= ((bool)top->ROB_VAL(i) && (bool)top->ROB_BUSY(i)) << i;
 #endif
 
-    GET_ROB_BUSY(0)
-    GET_ROB_BUSY(1)
-    GET_ROB_BUSY(2)
-    GET_ROB_BUSY(3)
-    GET_ROB_BUSY(4)
-    GET_ROB_BUSY(5)
-    GET_ROB_BUSY(6)
-    GET_ROB_BUSY(7)
-    GET_ROB_BUSY(8)
-    GET_ROB_BUSY(9)
-    GET_ROB_BUSY(10)
-    GET_ROB_BUSY(11)
-    GET_ROB_BUSY(12)
-    GET_ROB_BUSY(13)
-    GET_ROB_BUSY(14)
-    GET_ROB_BUSY(15)
-    GET_ROB_BUSY(16)
-    GET_ROB_BUSY(17)
-    GET_ROB_BUSY(18)
-    GET_ROB_BUSY(19)
-    GET_ROB_BUSY(20)
-    GET_ROB_BUSY(21)
-    GET_ROB_BUSY(22)
-    GET_ROB_BUSY(23)
-    GET_ROB_BUSY(24)
-    GET_ROB_BUSY(25)
-    GET_ROB_BUSY(26)
-    GET_ROB_BUSY(27)
-    GET_ROB_BUSY(28)
-    GET_ROB_BUSY(29)
-    GET_ROB_BUSY(30)
-    GET_ROB_BUSY(31)
+  GET_ROB_BUSY(0)
+  GET_ROB_BUSY(1)
+  GET_ROB_BUSY(2)
+  GET_ROB_BUSY(3)
+  GET_ROB_BUSY(4)
+  GET_ROB_BUSY(5)
+  GET_ROB_BUSY(6)
+  GET_ROB_BUSY(7)
+  GET_ROB_BUSY(8)
+  GET_ROB_BUSY(9)
+  GET_ROB_BUSY(10)
+  GET_ROB_BUSY(11)
+  GET_ROB_BUSY(12)
+  GET_ROB_BUSY(13)
+  GET_ROB_BUSY(14)
+  GET_ROB_BUSY(15)
+  GET_ROB_BUSY(16)
+  GET_ROB_BUSY(17)
+  GET_ROB_BUSY(18)
+  GET_ROB_BUSY(19)
+  GET_ROB_BUSY(20)
+  GET_ROB_BUSY(21)
+  GET_ROB_BUSY(22)
+  GET_ROB_BUSY(23)
+  GET_ROB_BUSY(24)
+  GET_ROB_BUSY(25)
+  GET_ROB_BUSY(26)
+  GET_ROB_BUSY(27)
+  GET_ROB_BUSY(28)
+  GET_ROB_BUSY(29)
+  GET_ROB_BUSY(30)
+  GET_ROB_BUSY(31)
 
-  #undef GET_ROB_BUSY
+#undef GET_ROB_BUSY
 
-    return {rob1, rob2};
-  }
+  return {rob1, rob2};
 }
+} // namespace rob

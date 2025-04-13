@@ -64,7 +64,14 @@
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__core__DOT__use_this_mispredict_1;
 #endif
 
-enum class FlushType { FLUSH, EXCEPTION, MISPREDICTION, MEM_ORDERING, UNKNOWN_FLUSH, NONE };
+enum class FlushType {
+  FLUSH,
+  EXCEPTION,
+  MISPREDICTION,
+  MEM_ORDERING,
+  UNKNOWN_FLUSH,
+  NONE
+};
 
 static constexpr const char *print(const FlushType t) {
   switch (t) {
@@ -171,7 +178,6 @@ static constexpr const char *print(const FlushCause cause) {
   }
 }
 
-
 /// Report about the flush
 struct FlushInfo {
   FlushType type;
@@ -204,13 +210,14 @@ struct FlushInfo {
         type = FlushType::FLUSH;
         cause = FlushCause(top->XCPT_CAUSE);
 
-      } else if (FlushCause(top->XCPT_CAUSE) == FlushCause::MINI_EXCEPTION_MEM_ORDERING) {
-        // Mem ordering exceptions are a special case: they cause a pipeline flush,
-        // but they're not a misprediction nor an exception.
+      } else if (FlushCause(top->XCPT_CAUSE) ==
+                 FlushCause::MINI_EXCEPTION_MEM_ORDERING) {
+        // Mem ordering exceptions are a special case: they cause a pipeline
+        // flush, but they're not a misprediction nor an exception.
         type = FlushType::MEM_ORDERING;
         cause = FlushCause(top->XCPT_CAUSE);
 
-      } else  {
+      } else {
         // Exceptions or intentional flushes should be the only reasons for a
         // pipeline flush on BOOM.
         type = FlushType::UNKNOWN_FLUSH;
@@ -220,8 +227,8 @@ struct FlushInfo {
       type = FlushType::MISPREDICTION;
       mispredMask = top->MISPRED_BR_MASK;
 
-      // For mispredictions, we need to get which instruction of the ROB actually
-      // caused the misprediction.
+      // For mispredictions, we need to get which instruction of the ROB
+      // actually caused the misprediction.
       bool firstMispred =
           (bool)top->MISPRED_BR0_SIGNAL and (bool) top->MISPRED_BR0_VALID;
 
@@ -239,22 +246,21 @@ struct FlushInfo {
         // Was the branch supposed to be taken.
         taken = useSecond ? top->MISPRED_BR1_TAKEN : top->MISPRED_BR0_TAKEN;
 #else
-     if (firstMispred) {
+      if (firstMispred) {
         taken = top->MISPRED_BR0_TAKEN;
         inst = robState.entry[top->MISPRED_BR0_ROB_IDX][0];
 #endif
       } else {
-        TRACE("[ERROR] Misprediction mask is != 0 but no misprediction appers to "
-              "be ongoing.\n");
+        TRACE("[ERROR] Misprediction mask is != 0 but no misprediction appears"
+              " to be ongoing.\n");
       }
     }
   }
 };
 
-
 namespace uarch {
-  /// Is there a pipeline flush or a misprediction happening.
-  static bool isFlushing(const TOP *top) {
-    return top->FLUSH_SIGNAL or top->MISPRED_BR_MASK != 0;
-  }
+/// Is there a pipeline flush or a misprediction happening.
+static bool isFlushing(const TOP *top) {
+  return top->FLUSH_SIGNAL or top->MISPRED_BR_MASK != 0;
 }
+} // namespace uarch

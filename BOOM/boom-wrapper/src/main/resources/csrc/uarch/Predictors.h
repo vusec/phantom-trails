@@ -38,23 +38,23 @@ struct Bim {
     for (int i = 0; i < BIM_BANK_SIZE; i++) {
       if (bimBank0[i] != top->BIM_BANK_0.m_storage[i])
         out << "[BIM] Bank: 0 Entry: " << std::hex << i
-                  << "   old: " << (int)bimBank0[i]
-                  << "  new: " << (int)top->BIM_BANK_0.m_storage[i] << "\n";
+            << "   old: " << (int)bimBank0[i]
+            << "  new: " << (int)top->BIM_BANK_0.m_storage[i] << "\n";
 
       if (bimBank1[i] != top->BIM_BANK_1.m_storage[i])
         out << "[BIM] Bank: 1 Entry: " << std::hex << i
-                  << "   old: " << (int)bimBank1[i]
-                  << "  new: " << (int)top->BIM_BANK_1.m_storage[i] << "\n";
+            << "   old: " << (int)bimBank1[i]
+            << "  new: " << (int)top->BIM_BANK_1.m_storage[i] << "\n";
 
       if (bimBank2[i] != top->BIM_BANK_2.m_storage[i])
         out << "[BIM] Bank: 2 Entry: " << std::hex << i
-                  << "   old: " << (int)bimBank2[i]
-                  << "  new: " << (int)top->BIM_BANK_2.m_storage[i] << "\n";
+            << "   old: " << (int)bimBank2[i]
+            << "  new: " << (int)top->BIM_BANK_2.m_storage[i] << "\n";
 
       if (bimBank3[i] != top->BIM_BANK_3.m_storage[i])
         out << "[BIM] Bank: 3 Entry: " << std::hex << i
-                  << "   old: " << (int)bimBank3[i]
-                  << "  new: " << (int)top->BIM_BANK_3.m_storage[i] << "\n";
+            << "   old: " << (int)bimBank3[i]
+            << "  new: " << (int)top->BIM_BANK_3.m_storage[i] << "\n";
     }
 
     readFrom(top);
@@ -63,34 +63,33 @@ struct Bim {
   }
 };
 
-
 // --------------------------------- LOOP
 
 #define N_LOOP_ENTRIES 16
 #define N_LOOP_COLS 4
 
-#define LOOP_TAG(i, j) \
+#define LOOP_TAG(i, j)                                                         \
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__frontend__DOT__bpd__DOT__banked_predictors_0__DOT__components_0__DOT__columns_##i##__DOT__entries_##j##_tag
-#define LOOP_CONF(i, j) \
+#define LOOP_CONF(i, j)                                                        \
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__frontend__DOT__bpd__DOT__banked_predictors_0__DOT__components_0__DOT__columns_##i##__DOT__entries_##j##_conf
-#define LOOP_AGE(i, j) \
+#define LOOP_AGE(i, j)                                                         \
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__frontend__DOT__bpd__DOT__banked_predictors_0__DOT__components_0__DOT__columns_##i##__DOT__entries_##j##_age
-#define LOOP_P_CNT(i, j) \
+#define LOOP_P_CNT(i, j)                                                       \
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__frontend__DOT__bpd__DOT__banked_predictors_0__DOT__components_0__DOT__columns_##i##__DOT__entries_##j##_p_cnt
-#define LOOP_S_CNT(i, j) \
+#define LOOP_S_CNT(i, j)                                                       \
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__frontend__DOT__bpd__DOT__banked_predictors_0__DOT__components_0__DOT__columns_##i##__DOT__entries_##j##_s_cnt
 
-#define LOOP_F3_PRED_IN(i) \
+#define LOOP_F3_PRED_IN(i)                                                     \
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__frontend__DOT__bpd__DOT__banked_predictors_0__DOT__components_0__DOT__columns_##i##_io_f3_pred_in;
-#define LOOP_F3_PRED(i) \
+#define LOOP_F3_PRED(i)                                                        \
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__frontend__DOT__bpd__DOT__banked_predictors_0__DOT__components_0__DOT__columns_##i##_io_f3_pred;
-#define LOOP_UPDATE_MISPRED(i) \
+#define LOOP_UPDATE_MISPRED(i)                                                 \
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__frontend__DOT__bpd__DOT__banked_predictors_0__DOT__components_0__DOT__columns_##i##_io_update_mispredict;
-#define LOOP_UPDATE_REPAIR(i) \
+#define LOOP_UPDATE_REPAIR(i)                                                  \
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__frontend__DOT__bpd__DOT__banked_predictors_0__DOT__components_0__DOT__columns_##i##_io_update_repair;
-#define LOOP_F3_REQ_FIRE(i) \
+#define LOOP_F3_REQ_FIRE(i)                                                    \
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__frontend__DOT__bpd__DOT__banked_predictors_0__DOT__components_0__DOT__columns_##i##_io_f3_req_fire_REG;
-#define LOOP_F3_META_S_CNT(i) \
+#define LOOP_F3_META_S_CNT(i)                                                  \
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__frontend__DOT__bpd__DOT__banked_predictors_0__DOT__components_0__DOT__columns_##i##_io_f3_meta_s_cnt;
 
 struct LoopEntry {
@@ -106,30 +105,31 @@ struct LoopEntry {
   std::string to_string() const {
     std::ostringstream out;
 
-    out << "     ENTRY[0x" << std:: hex  << (int)(col) << "][0x" << std:: hex  << (int)(n_entry) << "]  {";
-    out << "tag: 0x" << std:: hex << (int)(tag) << ",  ";
-    out << "conf: 0x" << std:: hex << (int)(conf) << ",  ";
-    out << "age: 0x" << std:: hex << (int)(age) << ",  ";
-    out << "p_cnt: 0x" << std:: hex << (int)(p_cnt) << ",  ";
-    out << "s_cnt: 0x" << std:: hex << (int)(s_cnt);
+    out << "     ENTRY[0x" << std::hex << (int)(col) << "][0x" << std::hex
+        << (int)(n_entry) << "]  {";
+    out << "tag: 0x" << std::hex << (int)(tag) << ",  ";
+    out << "conf: 0x" << std::hex << (int)(conf) << ",  ";
+    out << "age: 0x" << std::hex << (int)(age) << ",  ";
+    out << "p_cnt: 0x" << std::hex << (int)(p_cnt) << ",  ";
+    out << "s_cnt: 0x" << std::hex << (int)(s_cnt);
     out << " }";
 
     return out.str();
   }
 
-  std::string diff(const LoopEntry& other) const {
+  std::string diff(const LoopEntry &other) const {
     std::ostringstream out;
 
-    if(tag != other.tag)
-      out << "tag: 0x" << std:: hex << (int)(tag) << ",  ";
-    if(conf != other.conf)
-      out << "conf: 0x" << std:: hex << (int)(conf) << ",  ";
-    if(age != other.age)
-      out << "age: 0x" << std:: hex << (int)(age) << ",  ";
-    if(p_cnt != other.p_cnt)
-      out << "p_cnt: 0x" << std:: hex << (int)(p_cnt) << ",  ";
-    if(s_cnt != other.s_cnt)
-      out << "s_cnt: 0x" << std:: hex << (int)(s_cnt);
+    if (tag != other.tag)
+      out << "tag: 0x" << std::hex << (int)(tag) << ",  ";
+    if (conf != other.conf)
+      out << "conf: 0x" << std::hex << (int)(conf) << ",  ";
+    if (age != other.age)
+      out << "age: 0x" << std::hex << (int)(age) << ",  ";
+    if (p_cnt != other.p_cnt)
+      out << "p_cnt: 0x" << std::hex << (int)(p_cnt) << ",  ";
+    if (s_cnt != other.s_cnt)
+      out << "s_cnt: 0x" << std::hex << (int)(s_cnt);
 
     return out.str();
   }
@@ -150,16 +150,17 @@ struct LoopColumn {
   std::string to_string() const {
     std::ostringstream out;
 
-    out << "COLUMN 0x" << std:: hex  << (int)(n_col) << " {\n";
-    out << "  f3_pred_in: 0x" << std:: hex  << (int)(f3_pred_in) << "\n";
-    out << "  f3_pred: 0x" << std:: hex  << (int)(f3_pred) << "\n";
-    out << "  update_mispred: 0x" << std:: hex  << (int)(update_mispred) << "\n";
-    out << "  update_repair: 0x" << std:: hex  << (int)(update_repair) << "\n";
-    out << "  f3_req_fire_REG: 0x" << std:: hex  << (int)(f3_req_fire_REG) << "\n";
-    out << "  f3_meta_s_cnt: 0x" << std:: hex  << (int)(f3_meta_s_cnt) << "\n";
+    out << "COLUMN 0x" << std::hex << (int)(n_col) << " {\n";
+    out << "  f3_pred_in: 0x" << std::hex << (int)(f3_pred_in) << "\n";
+    out << "  f3_pred: 0x" << std::hex << (int)(f3_pred) << "\n";
+    out << "  update_mispred: 0x" << std::hex << (int)(update_mispred) << "\n";
+    out << "  update_repair: 0x" << std::hex << (int)(update_repair) << "\n";
+    out << "  f3_req_fire_REG: 0x" << std::hex << (int)(f3_req_fire_REG)
+        << "\n";
+    out << "  f3_meta_s_cnt: 0x" << std::hex << (int)(f3_meta_s_cnt) << "\n";
 
     out << "  ENTRIES:\n  {\n";
-    for (const LoopEntry& entry: entries) {
+    for (const LoopEntry &entry : entries) {
       out << entry.to_string() << "\n";
     }
     out << "  }\n";
@@ -169,20 +170,20 @@ struct LoopColumn {
     return out.str();
   }
 
-  std::string diff(const LoopColumn& other) const {
+  std::string diff(const LoopColumn &other) const {
     std::ostringstream out;
 
-    if(f3_pred_in != other.f3_pred_in)
+    if (f3_pred_in != other.f3_pred_in)
       out << "  f3_pred_in: " << (int)(f3_pred_in) << "\n";
-    if(f3_pred != other.f3_pred)
+    if (f3_pred != other.f3_pred)
       out << "  f3_pred: " << (int)(f3_pred) << "\n";
-    if(update_mispred != other.update_mispred)
+    if (update_mispred != other.update_mispred)
       out << "  update_mispred: " << (int)(update_mispred) << "\n";
-    if(update_repair != other.update_repair)
+    if (update_repair != other.update_repair)
       out << "  update_repair: " << (int)(update_repair) << "\n";
-    if(f3_req_fire_REG != other.f3_req_fire_REG)
+    if (f3_req_fire_REG != other.f3_req_fire_REG)
       out << "  f3_req_fire_REG: " << (int)(f3_req_fire_REG) << "\n";
-    if(f3_meta_s_cnt != other.f3_meta_s_cnt)
+    if (f3_meta_s_cnt != other.f3_meta_s_cnt)
       out << "  f3_meta_s_cnt: " << (int)(f3_meta_s_cnt) << "\n";
 
     for (int i = 0; i < N_LOOP_ENTRIES; i++) {
@@ -198,75 +199,72 @@ struct LoopColumn {
 struct LoopPredictor {
   LoopColumn cols[N_LOOP_COLS];
 
-
   void readFrom(const TOP *top) {
-    #define READ_LOOP_COL(i)                                    \
-      cols[i].n_col = i;                                        \
-      cols[i].f3_pred_in = top->LOOP_F3_PRED_IN(i);             \
-      cols[i].f3_pred = top->LOOP_F3_PRED(i);                   \
-      cols[i].update_mispred = top->LOOP_UPDATE_MISPRED(i);     \
-      cols[i].update_repair = top->LOOP_UPDATE_REPAIR(i);       \
-      cols[i].f3_req_fire_REG = top->LOOP_F3_REQ_FIRE(i);       \
-      cols[i].f3_meta_s_cnt = top->LOOP_F3_META_S_CNT(i);
+#define READ_LOOP_COL(i)                                                       \
+  cols[i].n_col = i;                                                           \
+  cols[i].f3_pred_in = top->LOOP_F3_PRED_IN(i);                                \
+  cols[i].f3_pred = top->LOOP_F3_PRED(i);                                      \
+  cols[i].update_mispred = top->LOOP_UPDATE_MISPRED(i);                        \
+  cols[i].update_repair = top->LOOP_UPDATE_REPAIR(i);                          \
+  cols[i].f3_req_fire_REG = top->LOOP_F3_REQ_FIRE(i);                          \
+  cols[i].f3_meta_s_cnt = top->LOOP_F3_META_S_CNT(i);
 
     READ_LOOP_COL(0);
     READ_LOOP_COL(1);
     READ_LOOP_COL(2);
     READ_LOOP_COL(3);
 
-    #undef READ_LOOP_COL
+#undef READ_LOOP_COL
 
-    #define READ_LOOP_ENTRY(i,j)              \
-      cols[i].entries[j] = {                    \
-          .col = i,                           \
-          .n_entry = j,                       \
-          .tag = top->LOOP_TAG(i,j),          \
-          .conf = top->LOOP_CONF(i,j),        \
-          .age = top->LOOP_AGE(i,j),          \
-          .p_cnt = top->LOOP_P_CNT(i,j),      \
-          .s_cnt = top->LOOP_S_CNT(i,j),      \
-      };
+#define READ_LOOP_ENTRY(i, j)                                                  \
+  cols[i].entries[j] = {                                                       \
+      .col = i,                                                                \
+      .n_entry = j,                                                            \
+      .tag = top->LOOP_TAG(i, j),                                              \
+      .conf = top->LOOP_CONF(i, j),                                            \
+      .age = top->LOOP_AGE(i, j),                                              \
+      .p_cnt = top->LOOP_P_CNT(i, j),                                          \
+      .s_cnt = top->LOOP_S_CNT(i, j),                                          \
+  };
 
-    #define READ_WHOLE_COL(i)   \
-    READ_LOOP_ENTRY(i, 0);      \
-    READ_LOOP_ENTRY(i, 1);      \
-    READ_LOOP_ENTRY(i, 2);      \
-    READ_LOOP_ENTRY(i, 3);      \
-    READ_LOOP_ENTRY(i, 4);      \
-    READ_LOOP_ENTRY(i, 5);      \
-    READ_LOOP_ENTRY(i, 6);      \
-    READ_LOOP_ENTRY(i, 7);      \
-    READ_LOOP_ENTRY(i, 8);      \
-    READ_LOOP_ENTRY(i, 9);      \
-    READ_LOOP_ENTRY(i, 10);      \
-    READ_LOOP_ENTRY(i, 11);      \
-    READ_LOOP_ENTRY(i, 12);      \
-    READ_LOOP_ENTRY(i, 13);      \
-    READ_LOOP_ENTRY(i, 14);      \
-    READ_LOOP_ENTRY(i, 15);
+#define READ_WHOLE_COL(i)                                                      \
+  READ_LOOP_ENTRY(i, 0);                                                       \
+  READ_LOOP_ENTRY(i, 1);                                                       \
+  READ_LOOP_ENTRY(i, 2);                                                       \
+  READ_LOOP_ENTRY(i, 3);                                                       \
+  READ_LOOP_ENTRY(i, 4);                                                       \
+  READ_LOOP_ENTRY(i, 5);                                                       \
+  READ_LOOP_ENTRY(i, 6);                                                       \
+  READ_LOOP_ENTRY(i, 7);                                                       \
+  READ_LOOP_ENTRY(i, 8);                                                       \
+  READ_LOOP_ENTRY(i, 9);                                                       \
+  READ_LOOP_ENTRY(i, 10);                                                      \
+  READ_LOOP_ENTRY(i, 11);                                                      \
+  READ_LOOP_ENTRY(i, 12);                                                      \
+  READ_LOOP_ENTRY(i, 13);                                                      \
+  READ_LOOP_ENTRY(i, 14);                                                      \
+  READ_LOOP_ENTRY(i, 15);
 
     READ_WHOLE_COL(0);
     READ_WHOLE_COL(1);
     READ_WHOLE_COL(2);
     READ_WHOLE_COL(3);
 
-
-    #undef READ_WHOLE_COL
-    #undef READ_LOOP_ENTRY
-
+#undef READ_WHOLE_COL
+#undef READ_LOOP_ENTRY
   }
 
   std::string to_string() const {
     std::ostringstream out;
 
-      for (const LoopColumn& col: cols) {
-        out << col.to_string() << "\n";
-      }
+    for (const LoopColumn &col : cols) {
+      out << col.to_string() << "\n";
+    }
 
     return out.str();
   }
 
-  std::string diff(const LoopPredictor& other, uint64_t cycle=0) const {
+  std::string diff(const LoopPredictor &other, uint64_t cycle = 0) const {
     std::ostringstream out;
 
     for (int i = 0; i < N_LOOP_COLS; i++) {
@@ -277,5 +275,4 @@ struct LoopPredictor {
 
     return out.str();
   }
-
 };

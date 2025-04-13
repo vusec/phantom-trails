@@ -21,16 +21,15 @@ void initSpikeSim(uint64_t ramBase, uint64_t ramSize, const char *romPath,
   debug = verbose;
 }
 
-void resetSpikeSim() {
-  sim->reset();
-}
+void resetSpikeSim() { sim->reset(); }
 
 void setSpikeForbiddenRegion(uint64_t start, uint64_t end) {
   sim->setForbiddenRegion(start, end);
 }
 
 SimResult runSpikeSim(uint8_t *program, uint64_t programLen, uint64_t maxCycles,
-                      std::vector<std::pair<uint64_t, uint64_t>> codeRegions, uint64_t initSize) {
+                      std::vector<std::pair<uint64_t, uint64_t>> codeRegions,
+                      uint64_t initSize) {
   SimResult result = {0};
 
   // Load RAM.
@@ -48,7 +47,8 @@ SimResult runSpikeSim(uint8_t *program, uint64_t programLen, uint64_t maxCycles,
   }
 
   if (debug)
-    std::cerr << "[ARCHSIM] ==== Executed " << std::dec << ticks << " instructions ====\n";
+    std::cerr << "[ARCHSIM] ==== Executed " << std::dec << ticks
+              << " instructions ====\n";
 
   // Gather accessed memory.
   auto addrs = sim->getAccessedMem();

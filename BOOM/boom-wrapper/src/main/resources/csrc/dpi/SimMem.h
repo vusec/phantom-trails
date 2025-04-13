@@ -1,9 +1,8 @@
 #pragma once
 
+#include <queue>
 #include <stdint.h>
 #include <vector>
-#include <queue>
-
 
 ///
 /// Memory used during simulation.
@@ -21,9 +20,10 @@ struct SimMem {
 
   SimMem(uint64_t baseAddr, uint64_t memSize, uint64_t wordSize,
          uint64_t lineSize);
-  ~SimMem() { /* Do nothing: faster. */ }
+  ~SimMem() { /* Do nothing: faster. */
+  }
 
-// --------------- Methods used by the simulation driver -----------------
+  // --------------- Methods used by the simulation driver -----------------
   /// Align address to word size.
   uint64_t align(uint64_t addr) { return (addr / wordSize) * wordSize; }
 
@@ -42,7 +42,7 @@ struct SimMem {
   /// Dump memory content to a file.
   void dumpMemory(unsigned long len, const char *fname) const;
 
-// --------------- Signals connected to the verilated model -----------------
+  // --------------- Signals connected to the verilated model -----------------
   bool writeAddrReady() { return !curStore.inFlight; }
   bool writeDataReady() { return curStore.inFlight; }
   bool writeResponseValid() { return !writeRespQueue.empty(); }
@@ -71,7 +71,7 @@ struct SimMem {
             uint64_t awId, uint64_t awSize, uint64_t awLen, bool wValid,
             uint64_t wStrb, void *wData, bool wLast, bool rReady, bool bReady);
 
-// --------------- Members for verilated model support -----------------
+  // --------------- Members for verilated model support -----------------
   struct InFlightStore {
     bool inFlight = false;
     uint64_t addr = 0;

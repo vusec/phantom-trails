@@ -32,7 +32,7 @@
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__core__DOT__rob__DOT__rob_uop_##x##_edge_inst
 #define ROB_PHYS_DEST(x)                                                       \
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__core__DOT__rob__DOT__rob_uop_##x##_pdst
-#define ROB_DEST_TYPE(x)                                                      \
+#define ROB_DEST_TYPE(x)                                                       \
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__core__DOT__rob__DOT__rob_uop_##x##_dst_rtype
 
 // ROB general
@@ -42,7 +42,6 @@
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__core__DOT__rob__DOT__rob_tail
 #define ROB_EMPTY                                                              \
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__core__DOT__rob__DOT___empty_T_1
-
 
 #define DEST_UNUSED 2
 
@@ -65,7 +64,8 @@
   TestHarness__DOT__chiptop__DOT__system__DOT__tile_prci_domain__DOT__tile_reset_domain__DOT__boom_tile__DOT__core__DOT__rob_io_commit_uops_0_edge_inst
 
 // Comitting Instr (RoB bank #1)
-#define GET_COMMITTING_PC(top)                                                     \
-  ((getFetchQueuePc(top->rootp, top->rootp->ROB_COMMITTING_FTQ_IDX) & ~ROB_PC_LOB_MASK) +            \
-   (top->rootp->ROB_COMMITTING_PC & ROB_PC_LOB_MASK) - (top->rootp->ROB_COMMITTING_EDGE_INST * 2))
-
+#define GET_COMMITTING_PC(top)                                                 \
+  ((getFetchQueuePc(top->rootp, top->rootp->ROB_COMMITTING_FTQ_IDX) &          \
+    ~ROB_PC_LOB_MASK) +                                                        \
+   (top->rootp->ROB_COMMITTING_PC & ROB_PC_LOB_MASK) -                         \
+   (top->rootp->ROB_COMMITTING_EDGE_INST * 2))

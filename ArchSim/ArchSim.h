@@ -97,7 +97,7 @@ public:
     initProc(proc);
   }
 
-  void initProc(processor_t* proc) {
+  void initProc(processor_t *proc) {
     proc->set_pmp_num(cfg.pmpregions);
     proc->set_pmp_granularity(1 << PMP_SHIFT);
     proc->set_mmu_capability(IMPL_MMU_SV57);
@@ -127,7 +127,7 @@ public:
     // TODO: do we really need to destroy?
     delete proc;
     proc = new processor_t(&isa, &cfg, this, 0, false, stderr, std::cerr,
-                        ROM_ADDR);
+                           ROM_ADDR);
 
     fetchRecorder.reset();
     memRecorder.reset();
@@ -139,13 +139,15 @@ public:
 
   // ------------------------- Program Loader ----------------------------------
   /// Load program from a buffer to the simulation RAM.
-  void loadProgram(uint8_t *buf, uint64_t len, std::vector<std::pair<uint64_t, uint64_t>> code_regions, uint64_t init_size) {
+  void loadProgram(uint8_t *buf, uint64_t len,
+                   std::vector<std::pair<uint64_t, uint64_t>> code_regions,
+                   uint64_t init_size) {
     uint64_t size = mem.loadProgram(buf, len);
 
     proc->code_regions = code_regions;
     proc->init_end = mem.memBase + init_size;
     if (verbose)
-      for (auto& reg : proc->code_regions)
+      for (auto &reg : proc->code_regions)
         std::cerr << "[ARCHSIM] Code Region: (0x" << std::hex << reg.first
                   << ", 0x" << std::hex << reg.second << ")\n";
   }
@@ -154,7 +156,8 @@ public:
   void loadProgramFromFile(const char *file, uint64_t code_sz) {
     uint64_t size = mem.loadProgram(file);
 
-    proc->code_regions.push_back(std::make_pair(mem.memBase, mem.memBase + std::min(code_sz, mem.memSize)));
+    proc->code_regions.push_back(std::make_pair(
+        mem.memBase, mem.memBase + std::min(code_sz, mem.memSize)));
   }
 
   /// Initialize content of the ROM from a buffer.
@@ -194,7 +197,8 @@ public:
       if (proc->illegal_inst or proc->unhandled_trap or
           proc->is_waiting_for_interrupt() or fetchRecorder.stuck) {
         if (verbose)
-          std::cerr << "[ARCHSIM] Early exit: illegal_inst=" << proc->illegal_inst
+          std::cerr << "[ARCHSIM] Early exit: illegal_inst="
+                    << proc->illegal_inst
                     << "  unhandled_trap=" << proc->unhandled_trap
                     << "  wfi=" << proc->is_waiting_for_interrupt()
                     << "  stuck= " << fetchRecorder.stuck << "\n";
@@ -208,10 +212,12 @@ public:
 
       if (filters_enabled and discard) {
         if (verbose) {
-          std::cerr << "[ARCHSIM] Discarded: illegal_jmp= " << proc->illegal_jump
+          std::cerr << "[ARCHSIM] Discarded: illegal_jmp= "
+                    << proc->illegal_jump
                     << "   self_modifying= " << proc->self_modifying
                     << "   illegal_device= " << illegal_device
-                    << "   accessed_forbidden_region= " << proc->accessed_forbidden_region << "\n";
+                    << "   accessed_forbidden_region= "
+                    << proc->accessed_forbidden_region << "\n";
 
           std::cerr << "   FaultPc = " << std::hex << proc->illegal_jump_pc
                     << "   Reason  = " << to_string(proc->illegal_jump_type)
@@ -227,7 +233,8 @@ public:
     return tick;
   }
 
-  // ------------------------- Memory Inspection ----------------------------------
+  // ------------------------- Memory Inspection
+  // ----------------------------------
   /// Get all memory addresses accessed by the simulation.
   std::set<uint64_t> getAccessedMem() {
     std::set<uint64_t> addresses;
@@ -247,7 +254,7 @@ public:
   /// Get all instruction addresses executed by the simulation.
   std::set<uint64_t> getExecutedInsts() {
     std::set<uint64_t> addresses;
-    for (const auto& addr : fetchRecorder.fetches) {
+    for (const auto &addr : fetchRecorder.fetches) {
       // Ignore boot code, which resides outside of the RAM address space.
       if (addr < mem.memBase or addr >= mem.memBase + mem.memSize)
         continue;
@@ -300,7 +307,7 @@ private:
   static const uint64_t ROM_ADDR = 0x10000;
   uint64_t init_end = 0;
 
-// --------------------- simif_t implementation  -----------------------------
+  // --------------------- simif_t implementation  -----------------------------
 private:
   /// Sym table used for nice prints
   const char *get_symbol(uint64_t addr) override { return symbols[addr]; }
