@@ -1,16 +1,22 @@
 #pragma once
 
+#include <cstddef>
+#include <fcntl.h>
+#include <memory>
 #include <stdio.h>
+#include <string>
+#include <string_view>
 #include <sys/mman.h>
 
 #include <cstdint>
 #include <cstdlib>
 #include <optional>
 #include <set>
+#include <sys/stat.h>
 #include <vector>
 
 #include "/driver/Fuzzer/FuzzerAPI.h"
-#include "SpikeWrapper.h"
+#include "BOOMArchSim.h"
 #include "Taint.h"
 
 #include "FakeDRAM.h"
@@ -43,11 +49,7 @@ public:
 
   TEST_HARNESS *top; // The verilated simulation
   SimMem memory;
-  const char *program = nullptr;
-  uint64_t programSize = 0;
-
-  uint64_t initSize = 0;
-  std::vector<std::pair<uint64_t, uint64_t>> codeRegions;
+  uint64_t occupiedMemSize = 0;
 
   uint64_t ticks = 0;
   uint64_t retired = 0;
@@ -55,9 +57,6 @@ public:
   uint64_t last_retired_pc = 0;
   uint64_t n_same_inst = 0;
   std::set<uint64_t> retired_pcs;
-
-  SimResult archInfo = {};
-
   enum SinkType { SINK_IREGFILE, SINK_FPREGFILE, SINK_NONE };
 
   // Debug stuff, only populated during debugging.
@@ -65,13 +64,13 @@ public:
   LoopPredictor loop;
 
 public:
-  Simulator(uint64_t baseAddr, uint64_t memSize, uint64_t wordSize,
-            uint64_t lineSize, const char *romPath, int argc, char **argv,
+  Simulator(int argc, char **argv, const char *romPath,
             std::vector<std::pair<uint64_t, uint64_t>> codeRegions,
-            bool verbose_sim = false, bool verbose_isa = false)
-      : memory(baseAddr, memSize, wordSize, lineSize),
-        codeRegions(codeRegions) {
-
+            std::vector<std::pair<uint64_t, uint64_t>> forbiddenRegions,
+            bool verbose_sim, bool verbose_isa)
+      : memory(DRAM_BASE, DRAM_SIZE, DRAM_WSIZE, DRAM_LSIZE), romPath(romPath),
+        codeRegions(codeRegions), forbiddenRegions(forbiddenRegions),
+        verbose_isa(verbose_isa) {
     // Set the simulation's memory.
     FakeDRAM::setSimulationDRAM(&memory);
 
@@ -94,9 +93,6 @@ public:
       // Disable tracing in the simulation.
       Verilated::traceEverOn(false);
     }
-
-    // Intialize spike emulator
-    initSpikeSim(baseAddr, memSize, romPath, verbose_isa);
   }
 
   ~Simulator() {
@@ -109,10 +105,6 @@ public:
     last_retired = 0;
     retired_pcs.clear();
     done_reset = false;
-
-    initSize = 0;
-
-    resetSpikeSim();
   }
 
   /// Execute one clock tick and evaluate the simulation.
@@ -182,6 +174,17 @@ public:
     TRACE("done\n");
   }
 
+  /// Append file contents to dram.
+  size_t appendToDram(const char *fname) {
+    const std::string_view contents = loadFile(fname);
+    TRACE("[SIM] Loaded 0x%lx bytes from %s...\n", contents.size(), fname);
+    writeToDram(occupiedMemSize, contents);
+    occupiedMemSize += contents.size();
+    TRACE("[SIM] DRAM has now 0x%lx occupied bytes\n", occupiedMemSize);
+
+    return contents.size();
+  }
+
   // --------------------------- Tainting ------------------------------------
 public:
   void taintAllMemory() { taintMemory(0, memory.memSize); }
@@ -238,75 +241,32 @@ public:
     taint_set_label(0, (uint8_t *)(top->rootp->ICACHE_WAY(3)), ICACHE_WAY_SIZE);
   }
 
-  // ------------------------- Program Load ------------------------------------
-public:
-  /// Copy `len` bytes from `buf` into the simulator memory at address `start`.
-  /// @return the number of bytes loaded.
-  uint64_t loadBytes(char *buf, uint64_t startAddr, uint64_t len) {
-    TRACE("[SIM] Loading 0x%lx bytes to DRAM at addr 0x%lx... ", len,
-          startAddr);
-    if (not buf) {
-      TRACE("Nothing to load, skipping.\n");
-      return 0;
-    }
-
-    if (startAddr < memory.baseAddr ||
-        startAddr >= memory.baseAddr + memory.memSize) {
-      TRACE("Invalid start, skipping.\n");
-      return 0;
-    }
-    uint64_t startOffset = addrToDramOffset(startAddr);
-    uint64_t nBytes = std::min(len, memory.memSize - startOffset);
-    memcpy(&memory.data[startOffset], buf, nBytes);
-    TRACE("loaded 0x%lx bytes.\n", nBytes);
-
-    return nBytes;
-  }
-
-  /// Add `len` bytes of code to the current simulation memory. Code is
-  /// untainted by default.
-  uint64_t addCode(char *buf, uint64_t startAddr, uint64_t len) {
-    uint64_t loadedBytes = loadBytes(buf, startAddr, len);
-    return loadedBytes;
-  }
-
-  /// Add `len` bytes of data to the current simulation memory. Data is
-  /// tainted by default. Data is always placed after code.
-  uint64_t addData(char *buf, uint64_t startAddr, uint64_t len) {
-    uint64_t loadedBytes = loadBytes(buf, startAddr, len);
-    taintMemory(addrToDramOffset(startAddr), len);
-    return loadedBytes;
-  }
-
   // --------------------------- ArchSim ------------------------------------
 public:
-  /// Run the program on the spike simulator, returning all the addresses
-  /// visited architecturally. If no program was loaded, returns an empty set.
-  SimResult runArchSim(uint64_t cycles) const {
-    if (not program)
-      return {};
+  /// Run the program on the spike simulator, and untaint all architectural
+  /// addresses. Returns the number of cycles executed, or 0 if the program was
+  /// discarded.
+  uint64_t untaintArchMem(size_t programOffset, size_t programSize,
+                          uint64_t cyclesPerInst) {
+    std::string_view romCode = loadFile(romPath);
 
-    TRACE("[SIM] Running spike for %ld cycles...\n", cycles);
-    return ::runSpikeSim(memory.data, programSize, cycles, codeRegions,
-                         initSize);
-  }
+    BOOMArchSim archSim(/*rom=*/(const uint8_t *)romCode.data(), romCode.size(),
+                        /*initCode=*/memory.data, programOffset,
+                        /*program=*/&memory.data[programOffset], programSize,
+                        codeRegions, forbiddenRegions, DRAM_SIZE, verbose_isa);
 
-  void setForbiddenRegion(uint64_t start, uint64_t end) {
-    ::setSpikeForbiddenRegion(start, end);
-  }
+    // FIXME: this is a very stupid (but fast) heuristic to derive how many
+    // instructions are there in the input.
+    size_t nInst = programSize / 4;
+    uint64_t maxCycles = nInst * cyclesPerInst;
+    TRACE("[SIM] Running spike for %ld cycles...\n", maxCycles);
+    size_t nArchInsts = archSim.run(maxCycles);
 
-  /// Untaint architecturally-accessed data.
-  void untaintArchAddresses(uint64_t *addrs, uint64_t len) {
     TRACE("[SIM] Untainting arch addresses...\n");
-    for (uint64_t i = 0; i < len; i++) {
-      uint64_t addr = addrs[i];
-      if (addr >= memory.baseAddr + memory.memSize or addr < memory.baseAddr)
-        continue;
-      uint64_t memIndex = addrToDramOffset(addr);
-      // Align taint to 8 bytes.
-      // TODO: do we still need this?
-      untaintMemory(memIndex - (memIndex % 8), 8);
-    }
+    untaintAddresses(archSim.getExecutedInsts());
+    untaintAddresses(archSim.getAccessedMem());
+
+    return nArchInsts;
   }
 
   // --------------------------- Inspection ------------------------------------
@@ -374,6 +334,48 @@ public:
 
   // --------------------------- Private ------------------------------------
 private:
+  const char *romPath;
+
+  std::vector<std::pair<uint64_t, uint64_t>> codeRegions;
+  std::vector<std::pair<uint64_t, uint64_t>> forbiddenRegions;
+
+  bool verbose_isa;
+
+  /// Open a file and load its contents.
+  std::string_view loadFile(const char *fname) {
+    int fd = open(fname, O_RDONLY);
+    if (fd == -1) {
+      std::cerr << "Failed to open input file: " << fname << "\n";
+      std::abort();
+    }
+    struct stat s;
+    const int status = fstat(fd, &s);
+    int size = s.st_size;
+
+    char *f =
+        reinterpret_cast<char *>(mmap(0, size, PROT_READ, MAP_PRIVATE, fd, 0));
+    return std::string_view(f, size);
+  }
+
+  // Copy a buffer into the dram
+  void writeToDram(uint64_t offset, std::string_view data) {
+    for (uint64_t i = 0; i < data.size(); ++i)
+      memory.data[offset + i] = data.at(i);
+  }
+
+  /// Untaints all addresses in the given set
+  void untaintAddresses(std::set<uint64_t> addrs) {
+    for (uint64_t addr : addrs) {
+      if (addr >= memory.baseAddr + memory.memSize or addr < memory.baseAddr)
+        continue;
+
+      uint64_t memIndex = addr - DRAM_BASE;
+      // Align taint to 8 bytes.
+      // TODO: do we still need this?
+      untaintMemory(memIndex - (memIndex % 8), 8);
+    }
+  }
+
   /// Given a buffer that represents a register file, returns the first address
   /// that contains taint (if any).
   std::optional<uint64_t> checkRegFile(uint8_t *data, size_t size) const {
@@ -434,18 +436,5 @@ private:
 
   void taintLFB(taint_label lbl) {
     // TODO.
-  }
-
-  // Addressing functions.
-public:
-  /// Transform an absolute address into an offset inside of the DRAM.
-  uint64_t addrToDramOffset(const uint64_t addr) {
-    assert(addr >= memory.baseAddr);
-    return addr - memory.baseAddr;
-  }
-
-  /// Transform an offset inseide of the DRAM into an absolute address.
-  uint64_t dramOffsetToAddr(const uint64_t offset) {
-    return offset + memory.baseAddr;
   }
 };

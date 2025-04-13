@@ -25,18 +25,9 @@ index 825a3a00..e34ea4e3 100644
    bool out_ready() { return true; }
    void tick(bool out_valid, uint32_t out_bits, bool in_ready);
 diff --git a/riscv/decode_macros.h b/riscv/decode_macros.h
-index fee8ae7f..5e3a802d 100644
+index fee8ae7f..2fca1daf 100644
 --- a/riscv/decode_macros.h
 +++ b/riscv/decode_macros.h
-@@ -111,7 +111,7 @@ do { \
-     WRITE_FRD(value); \
-   } \
- } while (0)
-- 
-+
- #define SHAMT (insn.i_imm() & 0x3F)
- #define BRANCH_TARGET (pc + insn.sb_imm())
- #define JUMP_TARGET (pc + insn.uj_imm())
 @@ -193,6 +193,7 @@ do { \
  #define set_pc(x) \
    do { p->check_pc_alignment(x); \
@@ -46,7 +37,7 @@ index fee8ae7f..5e3a802d 100644
  
  #define set_pc_and_serialize(x) \
 diff --git a/riscv/mmu.cc b/riscv/mmu.cc
-index be24f40f..cc52abb0 100644
+index be24f40f..5cba41d6 100644
 --- a/riscv/mmu.cc
 +++ b/riscv/mmu.cc
 @@ -131,8 +131,8 @@ reg_t reg_from_bytes(size_t len, const uint8_t* bytes)
@@ -60,74 +51,6 @@ index be24f40f..cc52abb0 100644
  
    return true;
  }
-@@ -491,7 +491,10 @@ reg_t mmu_t::walk(reg_t addr, access_type type, reg_t mode, bool virt, bool hlvx
- 
-     // check that physical address of PTE is legal
-     auto pte_paddr = s2xlate(addr, base + idx * vm.ptesize, LOAD, type, virt, false);
-+    // std::cerr << "PTE ADDR: " << std::hex << pte_paddr << "\n";
-     reg_t pte = pte_load(pte_paddr, addr, virt, type, vm.ptesize);
-+    // std::cerr << "PTE VAL: " << std::hex << pte << "\n";
-+
-     reg_t ppn = (pte & ~reg_t(PTE_ATTR)) >> PTE_PPN_SHIFT;
-     bool pbmte = virt ? (proc->get_state()->henvcfg->read() & HENVCFG_PBMTE) : (proc->get_state()->menvcfg->read() & MENVCFG_PBMTE);
-     bool hade = virt ? (proc->get_state()->henvcfg->read() & HENVCFG_HADE) : (proc->get_state()->menvcfg->read() & MENVCFG_HADE);
-@@ -499,24 +502,36 @@ reg_t mmu_t::walk(reg_t addr, access_type type, reg_t mode, bool virt, bool hlvx
-     if (pte & PTE_RSVD) {
-       break;
-     } else if (!proc->extension_enabled(EXT_SVNAPOT) && (pte & PTE_N)) {
-+      // std::cerr << "[MMU ERR] SVNAPOT not enabled.\n";
-       break;
-     } else if (!pbmte && (pte & PTE_PBMT)) {
-+      // std::cerr << "[MMU ERR] PBMT not enabled.\n";
-       break;
-     } else if ((pte & PTE_PBMT) == PTE_PBMT) {
-+      // std::cerr << "[MMU ERR] PBMT.\n";
-       break;
-     } else if (PTE_TABLE(pte)) { // next level of page table
-+      // std::cerr << "[MMU] Next level.\n";
-+
-       if (pte & (PTE_D | PTE_A | PTE_U | PTE_N | PTE_PBMT))
-+      {
-+        // std::cerr << "[MMU ERR] PBMT and all bits on.\n";
-         break;
-+      }
-       base = ppn << PGSHIFT;
-     } else if ((pte & PTE_U) ? s_mode && (type == FETCH || !sum) : !s_mode) {
-+      // std::cerr << "[MMU ERR] FETCH error.\n";
-       break;
-     } else if (!(pte & PTE_V) || (!(pte & PTE_R) && (pte & PTE_W))) {
-+      // std::cerr << "[MMU ERR] !(pte & PTE_V) || (!(pte & PTE_R) && (pte & PTE_W)).\n";
-       break;
-     } else if (type == FETCH || hlvx ? !(pte & PTE_X) :
-                type == LOAD          ? !(pte & PTE_R) && !(mxr && (pte & PTE_X)) :
-                                        !((pte & PTE_R) && (pte & PTE_W))) {
-+      // std::cerr << "[MMU ERR] R/W/X error.\n";
-       break;
-     } else if ((ppn & ((reg_t(1) << ptshift) - 1)) != 0) {
-+      // std::cerr << "[MMU ERR] misaligned?\n";
-       break;
-     } else {
-       reg_t ad = PTE_A | ((type == STORE) * PTE_D);
-@@ -527,6 +542,7 @@ reg_t mmu_t::walk(reg_t addr, access_type type, reg_t mode, bool virt, bool hlvx
-           pte_store(pte_paddr, pte | ad, addr, virt, type, vm.ptesize);
-         } else {
-           // take exception if access or possibly dirty bit is not set.
-+          // std::cerr << "[MMU ERR] Access/Dirty bit not set.\n";
-           break;
-         }
-       }
-@@ -535,8 +551,10 @@ reg_t mmu_t::walk(reg_t addr, access_type type, reg_t mode, bool virt, bool hlvx
-       reg_t vpn = addr >> PGSHIFT;
- 
-       int napot_bits = ((pte & PTE_N) ? (ctz(ppn) + 1) : 0);
--      if (((pte & PTE_N) && (ppn == 0 || i != 0)) || (napot_bits != 0 && napot_bits != 4))
-+      if (((pte & PTE_N) && (ppn == 0 || i != 0)) || (napot_bits != 0 && napot_bits != 4)) {
-+        // std::cerr << "[MMU ERR] ((pte & PTE_N) && (ppn == 0 || i != 0)) || (napot_bits != 0 && napot_bits != 4).\n";
-         break;
-+      }
- 
-       reg_t page_base = ((ppn & ~((reg_t(1) << napot_bits) - 1))
-                         | (vpn & ((reg_t(1) << napot_bits) - 1))
 diff --git a/riscv/mmu.h b/riscv/mmu.h
 index ef054cf5..c5e89098 100644
 --- a/riscv/mmu.h
@@ -151,7 +74,7 @@ index ef054cf5..c5e89098 100644
        proc->state.log_mem_write.push_back(std::make_tuple(addr, val, sizeof(T)));
    }
 diff --git a/riscv/processor.cc b/riscv/processor.cc
-index 330bd30c..d43ca186 100644
+index 330bd30c..cb51f15d 100644
 --- a/riscv/processor.cc
 +++ b/riscv/processor.cc
 @@ -31,7 +31,8 @@
@@ -207,13 +130,21 @@ index 330bd30c..d43ca186 100644
    // By default, trap to M-mode, unless delegated to HS-mode or VS-mode
    reg_t vsdeleg, hsdeleg;
    reg_t bit = t.cause();
-@@ -1158,3 +1161,69 @@ void processor_t::trigger_updated(const std::vector<triggers::trigger_t *> &trig
+@@ -1158,3 +1161,79 @@ void processor_t::trigger_updated(const std::vector<triggers::trigger_t *> &trig
      }
    }
  }
 +
 +bool processor_t::is_inside_code_region(uint64_t addr) {
-+  for (const auto& region: code_regions)
++  for (const auto& region : code_regions)
++    if (addr >= region.first && addr < region.second)
++      return true;
++
++  return false;
++}
++
++bool processor_t::is_inside_forbidden_region(uint64_t addr) {
++  for (const auto& region : forbidden_regions)
 +    if (addr >= region.first && addr < region.second)
 +      return true;
 +
@@ -221,64 +152,66 @@ index 330bd30c..d43ca186 100644
 +}
 +
 +void processor_t::jump_hook(uint64_t newpc) {
++  if (!hooks_enabled)
++    return;
++
++  // Translate the virtual address.
 +  auto tlb_entry = get_mmu()->translate_insn_addr(newpc);
 +  newpc = tlb_entry.target_offset + newpc;
 +
-+  // Ignore boot code.
-+  if (state.pc < code_regions[0].first)
-+    return;
++  auto report_illegal_jump = [this, &newpc](IllegalJumpType type) {
++    this->illegal_jump_pc = newpc;
++    this->illegal_jump_type = type;
++    this->illegal_jump = true;
++  };
++
 +  // Check for jumps to locations that are outside of the valid memory.
-+  if (not is_inside_code_region(newpc)) {
-+    illegal_jump_pc = newpc;
-+    illegal_jump_type = OUTSIDE_VALID_MEM;
-+    illegal_jump = true;
-+  }
-+  // Check for jumps to the next instruction or to the middle of it.
++  if (not is_inside_code_region(newpc))
++    report_illegal_jump(OUTSIDE_VALID_MEM);
++
++  // Check for jumps to the next/prev instruction or to the middle of it.
 +  if ((newpc >= state.pc and newpc < state.pc + 8) or
-+      (newpc < state.pc and newpc > state.pc - 8)) {
-+    illegal_jump_pc = newpc;
-+    illegal_jump_type = NEWPC_TOO_NEAR;
-+    illegal_jump = true;
-+  }
++      (newpc < state.pc and newpc > state.pc - 8))
++    report_illegal_jump(NEWPC_TOO_NEAR);
++
 +  // Check for jumps to the middle of an instruction.
-+  if (newpc % 4 != 0) {
-+    illegal_jump_pc = newpc;
-+    illegal_jump_type = NEWPC_UNALIGNED;
-+    illegal_jump = true;
-+  }
++  if (newpc % 4 != 0)
++    report_illegal_jump(NEWPC_UNALIGNED);
++
 +}
 +
 +void processor_t::store_hook(uint64_t addr) {
-+  if (state.pc < init_end)
++  if (!hooks_enabled)
 +    return;
 +
-+  // Check if we are performing a store to the code region.
 +  if (is_inside_code_region(addr))
 +    self_modifying = true;
 +
-+  // TODO: this is a hack to handle virtual address 0, we should be
-+  // translating to physical address before checking instead.
-+  // if (addr <= max_pc-min_pc)
-+  //   self_modifying = true;
-+
-+  for (auto &[start, end] : forbidden_regions) {
-+    if (addr >= start and addr < end)
-+      accessed_forbidden_region = true;
-+  }
++  if (is_inside_forbidden_region(addr))
++    accessed_forbidden_region = true;
 +}
-+
 +
 +void processor_t::load_hook(uint64_t addr) {
-+  if (state.pc < init_end)
++  if (!hooks_enabled)
 +    return;
 +
-+  for (auto &[start, end] : forbidden_regions) {
-+    if (addr >= start and addr < end)
-+      accessed_forbidden_region = true;
-+  }
++  if (is_inside_forbidden_region(addr))
++  accessed_forbidden_region = true;
++}
++
++void processor_t::trap_hook(trap_t &t, uint64_t epc) {
++  trap = true;
++
++  if (t.cause() == CAUSE_ILLEGAL_INSTRUCTION)
++    illegal_inst = true;
++
++  // Check if MTVEC is not initialized. In this case, trapping would cause
++  // an infinite loop.
++  if (state.mtvec->read() == 0)
++    unhandled_trap = true;
 +}
 diff --git a/riscv/processor.h b/riscv/processor.h
-index 8117568c..8f2f356a 100644
+index 8117568c..18a69319 100644
 --- a/riscv/processor.h
 +++ b/riscv/processor.h
 @@ -3,6 +3,7 @@
@@ -317,50 +250,49 @@ index 8117568c..8f2f356a 100644
    void step(size_t n); // run for n cycles
    void put_csr(int which, reg_t val);
    uint32_t get_id() const { return id; }
-@@ -361,6 +363,45 @@ public:
+@@ -361,6 +363,44 @@ public:
  
    vectorUnit_t VU;
    triggers::module_t TM;
 -};
 +
-+public: // ------------------ Filtering logic
++public: // ------------------ Filtering logic ----------------------------------
 +  enum IllegalJumpType {
 +    NONE,
 +    OUTSIDE_VALID_MEM,
 +    NEWPC_TOO_NEAR,
 +    NEWPC_UNALIGNED,
-+    MISALIGNED_LOAD
 +  };
 +
-+  uint64_t init_end;
++  // Regions used for filering.
++  // Code regions: the program should not store to a code region, or
++  // jump outside of all code regions.
 +  std::vector<std::pair<uint64_t, uint64_t>> code_regions;
-+  bool illegal_jump = false;
-+  IllegalJumpType illegal_jump_type;
-+  uint64_t illegal_jump_pc = 0;
 +  bool is_inside_code_region(uint64_t addr);
-+  void jump_hook(uint64_t newpc);
-+
++  // Forbidden region: the program should never access a forbidden region.
 +  std::vector<std::pair<uint64_t, uint64_t>> forbidden_regions;
++  bool is_inside_forbidden_region(uint64_t addr);
++  // Flags used to signal whether the program can be filtered-out.
 +  bool self_modifying = false;
 +  bool accessed_forbidden_region = false;
++  bool illegal_jump = false;
++  uint64_t illegal_jump_pc = 0;
++  IllegalJumpType illegal_jump_type;
++
++  // Jump, load and store hooks decide whether the program should
++  // be discarded.
++  bool hooks_enabled = false;
++  void enable_hooks() { hooks_enabled = true; }
++  void disable_hooks() { hooks_enabled = false; }
++  void jump_hook(uint64_t newpc);
 +  void load_hook(uint64_t addr);
 +  void store_hook(uint64_t addr);
 +
++  // The trap hook ends the simulation.
 +  bool illegal_inst = false;
 +  bool unhandled_trap = false;
 +  bool trap = false;
-+  void trap_hook(trap_t &t, uint64_t epc) {
-+    trap = true;
-+
-+    // Check if we reached an illegal instruction.
-+    if (t.cause() == CAUSE_ILLEGAL_INSTRUCTION)
-+      illegal_inst = true;
-+
-+    // Check if MTVEC is not initialized. In this case, trapping would cause
-+    // an infinite loop.
-+    if (state.mtvec->read() == 0)
-+      unhandled_trap = true;
-+  }
++  void trap_hook(trap_t &t, uint64_t epc);
 + };
  
  #endif

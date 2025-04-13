@@ -30,6 +30,7 @@ ENV MINIFORGE_NAME=Miniforge3 \
 RUN wget --no-hsts --quiet https://github.com/conda-forge/miniforge/releases/download/${MINIFORGE_VERSION}/${MINIFORGE_NAME}-${MINIFORGE_VERSION}-Linux-$(uname -m).sh -O /tmp/miniforge.sh && \
     /bin/bash /tmp/miniforge.sh -b -p /opt/conda  && \
     conda init bash
+
 # Clone chipyard.
 RUN git clone https://github.com/ucb-bar/chipyard.git
 WORKDIR /chipyard
@@ -129,10 +130,14 @@ WORKDIR /fake-compiler
 RUN ./install-fake-g++.sh
 
 # ------- Build Spike.
-# Build the architectural simulator.
-COPY ArchSim /ArchSim/
-WORKDIR /ArchSim
-RUN --security=insecure ./build-instrumented.sh
+COPY ArchSim/spike /ArchSim/spike
+WORKDIR /ArchSim/spike
+RUN --security=insecure ./build-spike.sh
+
+# ------- Build our Spike wrapper.
+COPY ArchSim/wrapper /ArchSim/wrapper
+WORKDIR /ArchSim/wrapper
+RUN --security=insecure ./build-wrapper.sh
 
 # ------- Build Samples.
 SHELL ["conda", "run", "--no-capture-output", "-p",  "/chipyard/.conda-env", "/bin/bash", "-c"]

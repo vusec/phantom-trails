@@ -6,7 +6,7 @@
 !./llvm
 !./Fuzzer
 !./Samples
-./ArchSim/riscv-isa-sim/.git
+./ArchSim/spike/riscv-isa-sim/.git
 ./AFL/.git
 ./BOOM/.git
 ./BOOM/results

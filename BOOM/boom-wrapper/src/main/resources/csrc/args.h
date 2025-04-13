@@ -11,6 +11,10 @@
 // For TaintSource.
 #include <Taint.h>
 
+// MDS only.
+#define FORBIDDEN_REGION_START 0x8000C000
+#define FORBIDDEN_REGION_END 0x8000D000
+
 /// Used to split lines of the code regions file.
 static std::vector<std::string> split(const std::string &s, const char delim) {
   std::vector<std::string> result;
@@ -45,8 +49,10 @@ public:
   const char *mdsInitPath = nullptr;
 
 public:
-  /// Specify more than one code region, mainly addded to handle SpecDoctor.
+  /// Specify more than one code region, mainly added to handle SpecDoctor.
   std::vector<std::pair<uint64_t, uint64_t>> codeRegions;
+  /// Specify forbidden regions for MDS init.
+  std::vector<std::pair<uint64_t, uint64_t>> forbiddenRegions;
 
 public:
   bool printCycles = false;
@@ -110,9 +116,9 @@ public:
         std::string s(std::getenv("MDS_TAINT_CYCLE"));
         mdsTaintCycle = std::stoul(s);
       }
-      if (std::getenv("MDS_INIT")) {
-        mdsInitPath = std::getenv("MDS_INIT");
-      }
+      // Set forbidden regions.
+      forbiddenRegions.push_back(
+          {FORBIDDEN_REGION_START, FORBIDDEN_REGION_END});
     }
     // Parse code regions (maily for SpecDoctor comparison).
     if (std::getenv("CODE_REGIONS")) {

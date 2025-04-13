@@ -15,15 +15,6 @@
 #include "Classification.h"
 #include "Simulator.h"
 
-#define DRAM_BASE 0x80000000
-#define DRAM_SIZE 0x10000000
-#define DRAM_WSIZE 8
-#define DRAM_LSIZE 64
-
-// MDS only.
-#define FORBIDDEN_REGION_START 0x8000C000
-#define FORBIDDEN_REGION_END 0x8000D000
-
 #define STARTUP_TICKS 1200
 #define MAX_INSTR_TICKS 1300
 
@@ -93,70 +84,13 @@ static void loggingCallback(Simulator &sim, const args_t args) {
   }
 }
 
-/// Load content of a file into a buffer. Returns a pointer to the content and
-/// its size in bytes.
-std::pair<char *, uint64_t> loadFile(const char *fname) {
-  int fd = open(fname, O_RDONLY);
-  if (fd < 0) {
-    TRACE("[ERROR] Could not open file %s.\n", fname);
-    return {nullptr, 0};
-  }
-  struct stat s;
-  const int status = fstat(fd, &s);
-  uint64_t size = s.st_size;
-
-  char *content =
-      reinterpret_cast<char *>(mmap(0, size, PROT_READ, MAP_PRIVATE, fd, 0));
-
-  return {content, size};
-}
-
-/// Setup code and data regions in the simulator.
-uint64_t loadProgramSections(Simulator &sim, char *buf) {
-  uint64_t codeSize = 0;
-
-  // If code regions are not specified manually, everything is code.
-  uint64_t start = sim.dramOffsetToAddr(sim.initSize);
-  uint64_t end = sim.memory.baseAddr + sim.programSize;
-  if (sim.codeRegions.size() == 0)
-    sim.codeRegions.push_back(std::make_pair(start, end));
-
-  for (const auto &region : sim.codeRegions) {
-    // Init code has already been loaded
-    if (region.first < sim.initSize)
-      continue;
-    // Load data between code sections. Everything that is not code is
-    // considered data.
-    if (region.first > start) {
-      uint64_t offset = sim.addrToDramOffset(start) - sim.initSize;
-      TRACE("Copying data from offset 0x%lx into region (0x%lx, 0x%lx)\n",
-            offset, start, region.first);
-      sim.addData(&buf[offset], start, region.first - start);
-    }
-    // Load code.
-    uint64_t offset = sim.addrToDramOffset(region.first) - sim.initSize;
-    TRACE("Copying code from offset 0x%lx into region (0x%lx, 0x%lx)\n", offset,
-          region.first, region.second);
-    sim.addCode(&buf[offset], region.first, region.second - region.first);
-    codeSize += region.second - region.first;
-    start = region.second;
-  }
-  // Load last section.
-  uint64_t offset = sim.addrToDramOffset(start) - sim.initSize;
-  TRACE("Copying data from offset 0x%lx into region (0x%lx, 0x%lx)\n", offset,
-        start, end);
-  sim.addData(&buf[offset], start, end - start);
-
-  return codeSize;
-}
-
 int main(int argc, char **argv) {
   // Parse command-line args.
   const args_t args(argc, argv);
 
   // Create simulation.
-  Simulator sim(DRAM_BASE, DRAM_SIZE, DRAM_WSIZE, DRAM_LSIZE, args.romPath,
-                argc, argv, args.codeRegions, args.verboseSim, args.verboseISA);
+  Simulator sim(argc, argv, args.romPath, args.codeRegions,
+                args.forbiddenRegions, args.verboseSim, args.verboseISA);
 
   // Start by tainting all buffers (later we can re-run on specific buffers if
   // needed.)
@@ -167,19 +101,9 @@ int main(int argc, char **argv) {
     sim.doWarmup();
 
     // Load initialization code into the simulation.
-    if (args.initCodePath) {
-      auto [buf, len] = loadFile(args.initCodePath);
-      sim.addCode(buf, DRAM_BASE, len);
-      sim.initSize = len;
-    }
-    // Load MDS-specific initialization too if enabled.
-    if (args.mds && args.mdsInitPath) {
-      auto [buf, len] = loadFile(args.mdsInitPath);
-      sim.addCode(buf, DRAM_BASE + sim.initSize, len);
-      sim.initSize += len;
-      // If we have MDS initialization, we need to set a forbidden region.
-      sim.setForbiddenRegion(FORBIDDEN_REGION_START, FORBIDDEN_REGION_END);
-    }
+    size_t initSize = 0;
+    if (args.initCodePath)
+      initSize = sim.appendToDram(args.initCodePath);
 
 // Put the AFL++ forkserver after the long warmup.
 #ifdef __AFL_HAVE_MANUAL_CONTROL
@@ -190,46 +114,28 @@ int main(int argc, char **argv) {
     dummyStore(0);
 
     // Load program to run.
-    auto [buf, fileLen] = loadFile(args.programPath);
-    sim.program = args.programPath;
-    sim.programSize = sim.initSize + fileLen;
+    size_t progSize = sim.appendToDram(args.programPath);
 
-    // Initialization provided inside of the binary (normally for debugging).
-    if (args.initSize > 0) {
-      sim.addCode(buf, DRAM_BASE + sim.initSize, args.initSize);
-      sim.initSize += args.initSize;
-      buf = &buf[args.initSize];
-    }
-    // Load code and data sections.
-    uint64_t codeSize = loadProgramSections(sim, buf);
-    uint64_t nInstr = codeSize / 4; // TODO: this is a hack.
-    if (args.memdumpPath.size())
-      sim.memory.dumpMemory(sim.programSize, args.memdumpPath.c_str());
     // Taint everything.
     sim.taintAllMemory();
 
     // This saves the input to the output folder (if storing all inputs
     // was enabled by the user).
     fuzzInputCallback(args.programPath);
+    if (args.memdumpPath.size())
+      sim.memory.dumpMemory(sim.occupiedMemSize, args.memdumpPath.c_str());
 
-    // -------------------------- ISA Simulation ------------------------------
-    // Run the architectural simulation and get architecturally-accessed memory.
-    auto simResults = sim.runArchSim(nInstr * args.spikeCyclesPerInst);
-    if (simResults.num_addrs == 0) {
+    // Run the architectural simulation and untaint all architecturally-accessed
+    // memory.
+    size_t nArchInsts =
+        sim.untaintArchMem(initSize, progSize, args.spikeCyclesPerInst);
+    if (nArchInsts == 0) {
       TRACE("[SIM] The program was discarded by architectural simulation: "
             "exiting.\n");
       return 0;
     }
-    sim.archInfo = simResults;
 
     dummyStore(1);
-
-    // Re-taint all code.
-    sim.taintMemory(/*start=*/0, /*size=*/sim.programSize);
-    // Untaint architectural code.
-    sim.untaintArchAddresses(simResults.insts, simResults.num_insts);
-    // Untaint architectural data.
-    sim.untaintArchAddresses(simResults.addrs, simResults.num_addrs);
 
     // TODO: this is just a hack because we don't have multiple labels, so the
     // second time around we avoid tainting memory and just taint MDS buffers.
@@ -239,16 +145,16 @@ int main(int argc, char **argv) {
     // --------------------- Cycle-Accurate Simulation -------------------------
     CrashInfo crash;
     TRACE("[SIM] Running cycle-accurate simulation for %ld instructions.\n",
-          simResults.num_retired);
+          nArchInsts);
 
-    while (sim.retired < simResults.num_retired + 1 and
+    while (sim.retired < nArchInsts + 1 and
            sim.ticks < sim.last_retired + MAX_INSTR_TICKS) {
       auto busyInstructions = sim.getBusyInstructions();
       bool stuck = sim.step();
       // Make sure this is the last iteration of the loop if the
       // simulation is stuck.
       if (stuck)
-        sim.retired = simResults.num_retired + 1;
+        sim.retired = nArchInsts + 1;
       cur_time++;
 
       if (args.mds && args.mdsTaintCycle > 0 &&

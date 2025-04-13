@@ -5,7 +5,7 @@
 	path = llvm
 	url = git@github.com:vusec/hw-fuzzing-llvm.git
 [submodule "ArchSim/riscv-isa-sim"]
-	path = ArchSim/riscv-isa-sim
+	path = ArchSim/spike/riscv-isa-sim
 	url = git@github.com:riscv-software-src/riscv-isa-sim
 [submodule "Fuzzer"]
 	path = Fuzzer

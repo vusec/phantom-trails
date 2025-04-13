@@ -76,8 +76,7 @@ SIM_FILE_REQS = \
 	$(SRC_DIR)/dpi/FakeDRAM.h \
 	$(SRC_DIR)/dpi/SimMem.cc \
 	$(SRC_DIR)/dpi/SimMem.h \
-	$(ARCHISM_DIR)/SpikeWrapper.h \
-	$(ARCHISM_DIR)/SpikeWrapper.so \
+	$(ARCHISM_DIR)/wrapper/SpikeWrapper.so \
 
 
 # Copy files and add -FI for *.h files in *.f, to tell verilator what to include.
@@ -273,6 +272,9 @@ SIM_CXXFLAGS = \
         $(SIM_OPT_CXXFLAGS) \
         -std=c++17 \
         -I$(build_dir) \
+		-I$(ARCHISM_DIR)/wrapper/src \
+		-I$(ARCHISM_DIR)/spike \
+		-I$(ARCHISM_DIR)/spike/build \
         $(EXTRA_SIM_CXXFLAGS)
 
 SIM_LDFLAGS = \

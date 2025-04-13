@@ -48,7 +48,7 @@ class Cmd:
     Helper to build and run PhantomTrails commands.
     """
 
-    def __init__(self):
+    def __init__(self, args):
         # Env flags
         self.env = ''
         # AFL command (if we're fuzzing)
@@ -66,12 +66,15 @@ class Cmd:
         # Additional args
         self.additional = ''
 
+        # All initial args, just to check stuff.
+        self.args = args
+
     @classmethod
     def from_args(cls, args, program):
-        cmd = Cmd()
+        cmd = Cmd(args)
 
         if args.mds:
-            cmd.env = f"MDS=1 MDS_INIT={args.mds_init} MDS_TAINT_CYCLE={args.mds_taint_cycle} "
+            cmd.env = f"MDS=1 MDS_TAINT_CYCLE={args.mds_taint_cycle} "
             config = "MDSConfig"
         else:
             config = args.config
@@ -111,7 +114,11 @@ class Cmd:
             self.env += f" {name}=1"
 
     def remove_dataflow_opt(self):
-        self.init = '/boom-wrapper/init/init-no-dataflow.bin'
+        warn("Removing dataflow optimizations will override --init")
+        if self.args.mds:
+            self.init = '/boom-wrapper/init/init-mds-no-dataflow.bin'
+        else:
+            self.init = '/boom-wrapper/init/init-no-dataflow.bin'
 
     def remove_controlflow_opt(self):
         self.add_env_var("PHANTOM_TRAILS_NO_ILLEGAL_JUMPS")
@@ -244,14 +251,12 @@ def run_sim_old(args):
 def validate(args):
     if '--mds' in sys.argv and '--config' in sys.argv:
         fail("--mds can only be used with MDSConfig, remove the --config flag")
-    if '--mds-init' in sys.argv and not '--mds' in sys.argv:
-        fail("--mds-init can only be used with --mds")
     if '--mds-taint-cycle' in sys.argv and not '--mds' in sys.argv:
         fail("--mds-taint-cycle can only be used with --mds")
 
-    if '--mds-init' in sys.argv and not '--mds-taint-cycle' in sys.argv:
-        warn(
-            "If you are using a custom mds-init you should also provide --mds-taint-cycle")
+    if '--mds' in sys.argv and not '--init' in sys.argv:
+        warn("No --init specified, using default MDS-specific init")
+        args.init = '/boom-wrapper/init/init-mds.bin'
 
     return
 
@@ -290,9 +295,7 @@ if __name__ == '__main__':
     runtime_common.add_argument(
         '--mds', action='store_true', help='Run in MDS-detection mode (taint buffers after initialization)')
     runtime_common.add_argument(
-        '--mds-init', default='/boom-wrapper/init/init-mds.bin', help='Path of the MDS init code (use with --mds)')
-    runtime_common.add_argument(
-        '--mds-taint-cycle', type=int, default=1733, help='Last cycle of the MDS initialization (use with --mds and --mds-init)')
+        '--mds-taint-cycle', type=int, default=1733, help='Last cycle of the MDS initialization (use with --mds)')
     runtime_common.add_argument(
         '--opt', choices=['none', 'basic', 'dataflow', 'controlflow', 'all'], default='all',
         help='Control which fuzzing optimizations are enabled. All are on by default. Note that \'controlflow\' and \'dataflow\' imply \'basic\'.')
