@@ -1,5 +1,3 @@
-#pragma once
-
 #include "SimMem.h"
 
 #include <fcntl.h>
