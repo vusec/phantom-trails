@@ -1,4 +1,6 @@
 #pragma once
+#include <stdint.h>
+#include <string>
 
 #ifdef DFSAN
 #include <sanitizer/dfsan_interface.h>
@@ -29,6 +31,14 @@ static inline void taint_set_label(taint_label lbl, uint8_t *buf,
     Tainting::taintPtr(buf, size);
 }
 
+#else
+#define taint_label uint8_t
+static inline taint_label taint_read_label(uint8_t *rawByte, uint64_t size) {
+  return 0;
+}
+
+static inline void taint_set_label(taint_label lbl, uint8_t *buf,
+                                   uint64_t size) {}
 #endif
 
 // Taint sources.
