@@ -1,3 +1,4 @@
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
@@ -40,7 +41,7 @@ uint8_t dummy[8];
 
 /// Artificially introduce new taint to prevent libAFL from reading 0 taint in
 /// some edge cases.
-void dummyStore(uint8_t n) {
+static void dummyStore(uint8_t n) {
   taint_set_label(1, &dummy[0], 1);
 
   switch (n) {
@@ -63,7 +64,7 @@ void dummyStore(uint8_t n) {
 }
 
 /// Everything we might want to log at each cycle.
-void loggingCallback(Simulator &sim, const args_t args) {
+static void loggingCallback(Simulator &sim, const args_t args) {
   if (args.printCycles) {
     std::cerr << "================ CYCLE " << std::dec << sim.ticks
               << "==============\n\n";
@@ -164,7 +165,6 @@ int main(int argc, char **argv) {
     // -------------------------- Initialization ------------------------------
     // Go to initial state.
     sim.doWarmup();
-    sim.taintAllMemory(Simulator::dataLbl);
 
     // Load initialization code into the simulation.
     if (args.initCodePath) {
@@ -205,6 +205,8 @@ int main(int argc, char **argv) {
     uint64_t nInstr = codeSize / 4; // TODO: this is a hack.
     if (args.memdumpPath.size())
       sim.memory.dumpMemory(sim.programSize, args.memdumpPath.c_str());
+    // Taint everything.
+    sim.taintAllMemory();
 
     // This saves the input to the output folder (if storing all inputs
     // was enabled by the user).
@@ -223,17 +225,16 @@ int main(int argc, char **argv) {
     dummyStore(1);
 
     // Re-taint all code.
-    sim.taintMemory(/*start=*/0, /*size=*/sim.programSize,
-                    /*taint_label=*/Simulator::dataLbl);
+    sim.taintMemory(/*start=*/0, /*size=*/sim.programSize);
     // Untaint architectural code.
     sim.untaintArchAddresses(simResults.insts, simResults.num_insts);
     // Untaint architectural data.
     sim.untaintArchAddresses(simResults.addrs, simResults.num_addrs);
 
     // TODO: this is just a hack because we don't have multiple labels, so the
-    // second time around we're just tainting MDS buffers instead of memory.
+    // second time around we avoid tainting memory and just taint MDS buffers.
     if (curTaintSrc != TaintSource::ALL and curTaintSrc != TaintSource::MEMORY)
-      sim.taintAllMemory(Simulator::untaintedLbl);
+      sim.untaintAllMemory();
 
     // --------------------- Cycle-Accurate Simulation -------------------------
     CrashInfo crash;
@@ -244,6 +245,8 @@ int main(int argc, char **argv) {
            sim.ticks < sim.last_retired + MAX_INSTR_TICKS) {
       auto busyInstructions = sim.getBusyInstructions();
       bool stuck = sim.step();
+      // Make sure this is the last iteration of the loop if the
+      // simulation is stuck.
       if (stuck)
         sim.retired = simResults.num_retired + 1;
       cur_time++;
@@ -251,7 +254,7 @@ int main(int argc, char **argv) {
       if (args.mds && args.mdsTaintCycle > 0 &&
           sim.ticks == args.mdsTaintCycle) {
         TRACE("[MDS] ====== Initialization Done =======");
-        sim.taintMdsBuffers(Simulator::dataLbl);
+        sim.taintMdsBuffers(Simulator::taintedLbl);
       }
 
       completedCycleCallback(sim.ticks);
@@ -259,8 +262,8 @@ int main(int argc, char **argv) {
       loggingCallback(sim, args);
 #endif
 
-      // Change the color of speculative instructions.
-      sim.retaintICache();
+      // Prevent overtainting by cleaning the ICache taint.
+      sim.untaintICache();
 
       // --------------------- Detection ---------------------------
       if (not crash.taintFound) {

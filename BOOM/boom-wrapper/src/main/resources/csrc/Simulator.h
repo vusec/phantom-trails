@@ -26,6 +26,11 @@
 #include "debug.h"
 #include "verilated.h"
 
+#define DRAM_BASE 0x80000000
+#define DRAM_SIZE 0x10000000
+#define DRAM_WSIZE 8
+#define DRAM_LSIZE 64
+
 // Used by the verilated model.
 extern bool done_reset;
 extern bool verbose;
@@ -34,8 +39,7 @@ extern bool verbose;
 struct Simulator {
 public:
   static const taint_label untaintedLbl = 0;
-  static const taint_label dataLbl = 1;
-  static const taint_label instLbl = 2;
+  static const taint_label taintedLbl = 1;
 
   TEST_HARNESS *top; // The verilated simulation
   SimMem memory;
@@ -180,19 +184,21 @@ public:
 
   // --------------------------- Tainting ------------------------------------
 public:
-  void taintAllMemory(taint_label lbl) { taintMemory(0, memory.memSize, lbl); }
+  void taintAllMemory() { taintMemory(0, memory.memSize); }
+
+  void untaintAllMemory() { untaintMemory(0, memory.memSize); }
 
   /// @param start is the _offset_ in DRAM, not the absolute address.
-  void taintMemory(uint64_t start, uint64_t len, taint_label lbl) {
+  void taintMemory(uint64_t start, uint64_t len) {
     TRACE("[SIM] Tainting 0x%lx bytes from 0x%lx... ", len, start);
-    taint_set_label(lbl, (uint8_t *)&memory.data[start], len);
+    taint_set_label(taintedLbl, (uint8_t *)&memory.data[start], len);
     TRACE("done\n");
   }
 
   /// @param start is the _offset_ in DRAM, not the absolute address.
   void untaintMemory(uint64_t start, uint64_t len) {
     TRACE("[SIM] Untaining 0x%lx bytes from 0x%lx... ", len, start);
-    taint_set_label(0, (uint8_t *)&memory.data[start], len);
+    taint_set_label(untaintedLbl, (uint8_t *)&memory.data[start], len);
     TRACE("done\n");
   }
 
@@ -232,13 +238,6 @@ public:
     taint_set_label(0, (uint8_t *)(top->rootp->ICACHE_WAY(3)), ICACHE_WAY_SIZE);
   }
 
-  void retaintICache() {
-    retaintICacheLine((uint8_t *)(top->rootp->ICACHE_WAY(0)), ICACHE_WAY_SIZE);
-    retaintICacheLine((uint8_t *)(top->rootp->ICACHE_WAY(1)), ICACHE_WAY_SIZE);
-    retaintICacheLine((uint8_t *)(top->rootp->ICACHE_WAY(2)), ICACHE_WAY_SIZE);
-    retaintICacheLine((uint8_t *)(top->rootp->ICACHE_WAY(3)), ICACHE_WAY_SIZE);
-  }
-
   // ------------------------- Program Load ------------------------------------
 public:
   /// Copy `len` bytes from `buf` into the simulator memory at address `start`.
@@ -275,7 +274,7 @@ public:
   /// tainted by default. Data is always placed after code.
   uint64_t addData(char *buf, uint64_t startAddr, uint64_t len) {
     uint64_t loadedBytes = loadBytes(buf, startAddr, len);
-    taintMemory(addrToDramOffset(startAddr), len, dataLbl);
+    taintMemory(addrToDramOffset(startAddr), len);
     return loadedBytes;
   }
 
@@ -309,29 +308,6 @@ public:
       untaintMemory(memIndex - (memIndex % 8), 8);
     }
   }
-
-  /// Zero-out instructions that are never executed architecturally. This avoids
-  /// catching "lame" cases, e.g. a load from a constant address right after a
-  /// faulty load.
-  // void removeNonArchInstructions(uint64_t *insts, uint64_t len) {
-  //   TRACE("[SIM] Removing non-arch instructions...\n");
-  //   if (len == 0)
-  //     return;
-
-  //   uint64_t curInst = 0;
-
-  //   for (const auto& region : codeRegions) {
-  //     for (uint64_t i = region.first; i < region.second; i++) {
-  //       if (curInst >= len or i < insts[curInst]) {
-  //         TRACE("[SIM] Removing 0x%lx\n", i);
-  //         memory.data[addrToDramOffset(i)] = 0;
-  //       } else if (i == insts[curInst]) {
-  //         curInst++;
-  //       } else
-  //         assert(false && "Instructions should be ordered.\n");
-  //     }
-  //   }
-  // }
 
   // --------------------------- Inspection ------------------------------------
 public:
@@ -409,7 +385,7 @@ private:
 #ifdef MSAN
       if (lbl) {
 #else
-      if (lbl == dataLbl) {
+      if (lbl == taintedLbl) {
 #endif
         TRACE("[REGFILE] Tainted! Byte 0x%lx (entry 0x%lx) : val 0x%x\n", i,
               i / 8, data[i]);
@@ -425,41 +401,6 @@ private:
     }
 
     return maybeTaintAddr;
-  }
-
-  /// Whenever taint enters the ICache, we need to worry about overtainting.
-  /// If we have multiple colors, we change the color of the tainted
-  /// inatruction, otherwise we just untaint the instruction bytes completely.
-  void retaintICacheLine(uint8_t *cacheLine, uint64_t len) {
-#ifdef MSAN
-    for (uint64_t i = 0; i < len; i += 4) {
-
-      if (taint_read_label(&cacheLine[i], 4)) {
-        // Taint first 6 bits. For all 4 byte instructions this reflects an
-        // opcode.
-        // uint32_t inst = *(uint32_t *)(&cacheLine[i]);
-        // uint8_t opcodeTaint = 0;
-        // if ((inst & 0b11) == 0b11) {
-        //   // 16 bit instruction, not from us so just ignore it.
-        // } else if ((inst & 0b11100) != 0b11100) {
-        //   // 48 bit or larger instruction, also ignore this.
-        // } else {
-        //   // 32 bit instruction that is from us. opcode is first 7 bits.
-        //   opcodeTaint = 0x7f;
-        // }
-        Tainting::taintBits(&cacheLine[i], 0); // RAPHAEL 0x3f);
-        Tainting::taintBits(&cacheLine[i + 1], 0);
-        Tainting::taintBits(&cacheLine[i + 2], 0);
-        Tainting::taintBits(&cacheLine[i + 3], 0);
-      }
-    }
-#else
-    for (uint64_t i = 0; i < len; i += 4) {
-      taint_label lbl = taint_read_label(&cacheLine[i], 1);
-      taint_label new_lbl = ((lbl >> 1) << 1) | ((lbl & 1) << 1);
-      taint_set_label(new_lbl, &cacheLine[i], 1);
-    }
-#endif
   }
 
   void taintStoreBuffer(taint_label lbl) {
