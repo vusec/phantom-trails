@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenC910 Viz</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="icon" href="cpu.svg" type="image/svg+xml">
+</head>
+<style>
+    /*
+     * Manually set the widths of the columns of the buffer results table.
+     * This avoids the columns resizing on search which looks jank
+     */
+    #buf-search-results table tbody tr td:nth-child(1) {
+        width: 30%; /* Location */
+    }
+    #buf-search-results table tbody tr td:nth-child(2) {
+        width: 30%; /* Name */
+    }
+    #buf-search-results table tbody tr td:nth-child(3) {
+        width: 20%; /* Value */
+    }
+    #buf-search-results table tbody tr td:nth-child(4) {
+        width: 10%; /* Tainted */
+    }
+    #buf-search-results table tbody tr td:nth-child(4) {
+        width: 10%; /* Buffer size */
+    }
+
+    #buf-search-results {
+        max-height: 500px;
+        overflow-y: scroll;
+    }
+
+    #code-descrip-text {
+        white-space: nowrap;
+    }
+
+    #div-line-text-left, #div-line-text-right {
+        font-size: 12px;
+    }
+
+    #div-line-text-left {
+        position: absolute;
+        left: 0;
+        top: -14px;
+    }
+
+    #div-line-text-right {
+        position: absolute;
+        left: 54%;
+        top: -14px;
+    }
+
+    .range-wrapper {
+        position: relative;
+        width: 100%;
+    }
+
+    #cycle-range::-moz-range-track {
+        background: linear-gradient(to right, var(--bs-secondary-bg), var(--bs-secondary-bg) var(--range-cutoff), var(--bs-secondary) var(--range-cutoff));
+    }
+
+    #cycle-range::-webkit-slider-runnable-track {
+        background: linear-gradient(to right, var(--bs-secondary-bg), var(--bs-secondary-bg) var(--range-cutoff), var(--bs-secondary) var(--range-cutoff));
+    }
+
+    legend {
+        float: none;
+        width: inherit;
+        font-size: 12pt;
+    }
+
+    fieldset {
+        display: inline;
+    }
+
+    .highlight-green {
+        color: green;
+        font-weight: bold;
+    }
+
+    .highlight-red {
+        color: red;
+        font-weight: bold;
+    }
+
+    #insns-table {
+        font-family: monospace;
+        max-height: 500px;
+        overflow-y: scroll;
+        display: block;
+    }
+
+    #insns-tbody tr td {
+        padding-right: 30px;
+        padding-top: 0px;
+    }
+
+    .bi-check-lg {
+        color: green;
+    }
+
+    #cycle-range-label {
+        font-weight: bold;
+        font-size: 20pt;
+    }
+
+    #vusec-logo {
+        width: 50px;
+        display: inline;
+        float: left;
+        padding: 5px;
+    }
+
+    #registers {
+        font-family: monospace;
+        font-size: 10pt;
+        line-height: 1px;
+    }
+</style>
+<body>
+    <div class="container-fluid">
+        <div class="row mt-3 mx-4">
+            <div class="col-sm-9">
+                <div class="h1">
+                <i class="bi bi-cpu"></i> OpenC910 Viz
+                </div>
+            </div>
+            <div class="col-sm-3 d-flex align-items-center">
+                <input class="form-control form-control-sm align-bottom" type="file" id="trace-file-upload" accept=".json">
+
+                <div class="dropdown ms-3">
+                    <button class="btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="bi bi-circle-half"></i>
+                    </button>
+                    <ul class="dropdown-menu">
+                        <li><a id="dropdown-light" class="dropdown-item"><i class="bi bi-brightness-high me-2"></i>Light</a></li>
+                        <li><a id="dropdown-dark" class="dropdown-item"><i class="bi bi-moon-stars me-2"></i>Dark</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <hr id="initial-div-line" class="my-3" />
+        </div>
+        <div id="upload-msg-row" class="row mx-4">
+            <div class="col-sm-12">
+                <div class="h3 m-3 text-center text-muted">
+                    Upload a trace to start
+                </div>
+            </div>
+        </div>
+        <div id="cycle-nav-row" class="row d-none my-3 mx-4 align-items-center">
+            <div class="col-sm-5">
+                <label id="cycle-range-label" for="cycle-range" class="form-label"></label>
+                <div class="range-wrapper">
+                    <div id="code-descrip-text" class="mt-3">
+                        <div id="div-line-text-left">Boot code</div>
+                        <div id="div-line-text-right">Fuzzer code</div>
+                    </div>
+                    <input type="range" class="form-range mt-2" id="cycle-range">
+                </div>
+            </div>
+            <div class="text-center col-sm-7">
+                <fieldset class="border rounded-3 p-2">
+                    <legend><i class="bi bi-plus-slash-minus p-1"></i> cycles</legend>
+                    <button id="cycle-plus-1" class="btn btn-sm btn-success mb-3">+1</button>
+                    <button id="cycle-plus-10" class="btn btn-sm btn-success mb-3">+10</button>
+                    <button id="cycle-plus-20" class="btn btn-sm btn-success mb-3">+20</button>
+                    <br/>
+                    <button id="cycle-minus-1" class="btn btn-sm btn-danger mb-3">-1</button>
+                    <button id="cycle-minus-10" class="btn btn-sm btn-danger mb-3">-10</button>
+                    <button id="cycle-minus-20" class="btn btn-sm btn-danger mb-3">-20</button>
+                </fieldset>
+
+                <fieldset class="border rounded-3 p-2" legend class="float-none w-auto px-3">
+                    <legend>Goto previous <i class="bi bi-arrow-left p-1"></i></legend>
+                    <button id="goto-prev-flush" class="align-middle btn btn-sm btn-danger mb-3">PL Flush</button>
+                    <button id="goto-prev-rob-update" class="align-middle btn btn-sm btn-danger mb-3">ROB Update</button>
+                    <button id="goto-prev-inst" class="align-middle btn btn-sm btn-danger mb-3">Ret Inst</button>
+                    <br/>
+                    <button id="goto-prev-spec-win" class="align-middle btn btn-sm btn-danger mb-3">Spec Win</button>
+                    <button id="goto-prev-prf-update" class="align-middle btn btn-sm btn-danger mb-3">PRF Update</button>
+                    <button id="goto-prev-prf-taint" class="align-middle btn btn-sm btn-danger mb-3">PRF Taint</button>
+                </fieldset>
+
+                <fieldset class="border rounded-3 p-2" legend class="float-none w-auto px-3">
+                    <legend>Goto next <i class="bi bi-arrow-right p-1"></i></legend>
+                    <button id="goto-next-flush" class="align-middle btn btn-sm btn-success mb-3">PL Flush</button>
+                    <button id="goto-next-rob-update" class="align-middle btn btn-sm btn-success mb-3">ROB Update</button>
+                    <button id="goto-next-inst" class="align-middle btn btn-sm btn-success mb-3">Ret Inst</button>
+                    <br/>
+                    <button id="goto-next-spec-win" class="align-middle btn btn-sm btn-success mb-3">Spec Win</button>
+                    <button id="goto-next-prf-update" class="align-middle btn btn-sm btn-success mb-3">PRF Update</button>
+                    <button id="goto-next-prf-taint" class="align-middle btn btn-sm btn-success mb-3">PRF Taint</button>
+                </fieldset>
+            </div>
+        </div>
+        <div id="nav-row" class="row d-none mx-4 my-3">
+            <div class="col-sm-12">
+                <ul id="nav-tabs" class="nav nav-tabs">
+                    <li class="nav-item"><a id="tab-instructions" class="nav-link active">Instructions</a></li>
+                    <li class="nav-item"><a id="tab-buf-search" class="nav-link d-none">Buffer Search</a></li>
+                </ul>
+            </div>
+        </div>
+        <div id="expanding-progress-row" class="row d-none">
+            <div class="col-sm-12">
+                <h5 class="ms-5 mb-3">Expanding Trace Data...</h5>
+                <div class="progress mx-5">
+                  <div id="bufs-progress" class="progress-bar" style="width: 20%">25%</div>
+                </div>
+                <p id="expanding-task-text" class="text-center mt-2"></p>
+            </div>
+        </div>
+        <div id="buffer-search-row" class="row d-none mx-4 my-3">
+            <div class="col-sm-7">
+                <form class="my-3">
+                    <div class="row">
+                        <h3>Search Microarchitectural Buffers</h3>
+                        <div class="col">
+                            <label for="buf-name-input" class="form-label">Buffer Name</label>
+                            <input class="form-control font-monospace" id="buf-name-input">
+                            <div class="form-text">Matches C++ symbols with <span class="font-monospace">__DOT__</span> replaced by .</div>
+                        </div>
+                        <div class="col">
+                            <label for="buf-name-input" class="form-label">Buffer Value (hexadecimal)</label>
+                            <input class="form-control font-monospace" id="buf-value-input">
+                        </div>
+                    </div>
+                    <div class="row mt-3">
+                        <div class="col d-flex flex-row justify-content-end">
+                            <input type="checkbox" class="form-check-input me-2" id="tainted-only-check">
+                            <label class="form-check-label" for="tainted-only-check">Tainted</label>
+
+                            <input type="checkbox" class="form-check-input ms-4 me-2" id="right-shift-one-check">
+                            <label class="form-check-label" for="shift-right-one-check">Also search for <code>value >> 1</code></label>
+
+                            <input type="checkbox" class="form-check-input ms-4 me-2" id="omit-bools-check">
+                            <label class="form-check-label" for="shift-right-one-check">Omit 0/1-valued single-byte buffers</label>
+                        </div>
+                    </div>
+                </form>
+
+                <hr/>
+                <h4 id="buf-search-results-unavailable" class="d-none">Buffer search unavailable in boot code</h4>
+                <div id="buf-search-results">
+                    <p id="buf-search-results-number"></p>
+
+                    <table class="table table-hover" id="buf-results-table">
+                        <thead>
+                            <th>Module</th>
+                            <th>Name</th>
+                            <th>Value</th>
+                            <th>Tainted</th>
+                            <th># Bytes</th>
+                        </thead>
+                        <tbody>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="col-sm-5">
+                <div id="buf-details-placeholder" class="h3 m-3 text-center text-muted">
+                    Select a Buffer to View Details
+                </div>
+                <div id="buf-info-div" class="d-none ms-3">
+                    <h4 id="buf-title" class="mt-3 font-monospace"></h4>
+                    <table class="table mt-3" id="buf-info-table">
+                        <tbody>
+                            <tr>
+                                <th>Location</th>
+                                <td id="buf-info-location" class="text-break font-monospace"></td>
+                            </tr>
+                            <tr>
+                                <th>Taint</th>
+                                <td id="buf-info-taint" class="text-break"></td>
+                            </tr>
+                            <tr>
+                                <th>Next Taint Change</th>
+                                <td id="buf-info-next-taint"></td>
+                            </tr>
+                            <tr>
+                                <th>Next Modified</th>
+                                <td id="buf-info-next-val"></td>
+                            </tr>
+                            <tr>
+                                <th>Most Common Values</th>
+                                <td id="buf-info-common-vals" class="text-wrap"></td>
+                            </tr>
+                            <tr>
+                                <th>Most Common Values <span class="font-monospace">&lt;&lt; 1</span></th>
+                                <td id="buf-info-common-vals-ls" class="text-wrap" ></td>
+                            </tr>
+                            <tr>
+                                <th>Value Hex</th>
+                                <td id="buf-info-value-hex" class="text-break font-monospace"></td>
+                            </tr>
+                            <tr>
+                                <th>Value Decimal</th>
+                                <td id="buf-info-value-dec" class="text-break font-monospace"></td>
+                            </tr>
+                            <tr>
+                                <th>Value Binary</th>
+                                <td id="buf-info-value-bin" class="text-break font-monospace"></td>
+                            </tr>
+                            <tr>
+                                <th>C++ Identifier</th>
+                                <td id="buf-info-cpp-sym" class="text-break font-monospace"></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div id="info-row" class="row mt-4 mx-4 d-none">
+            <div class="col-sm-6" id="col-rob">
+                <div id="flush-div" class="alert alert-danger px-3 mb-4">
+                    <span id="flush-header" class="fw-bold h3"><i class="bi bi-exclamation-triangle me-3"></i>Active Flush Signals: </span>
+                    <span id="flush-signals" class="font-monospace h3"></span>
+                </div>
+
+                <h5>Re-Order Buffer</h5>
+                <table id="rob" class="table">
+                    <thead>
+                        <tr>
+                            <th>Entry #</th>
+                            <th>Addr</th>
+                            <th>Insns</th>
+                            <th>Flags</th>
+                            <th># Rem</th>
+                            <th>Complete</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <td>42</td>
+                        <td>0x5000</td>
+                        <td>mov rax, rbx</td>
+                        <td>BJU, STORE</td>
+                        <td>2</td>
+                        <td><i class="bi bi-check h2"></i></td>
+                    </tbody>
+                </table>
+
+                <h5 class="mt-4">Load Queue</h5>
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Entry #</th>
+                            <th>Addr</th>
+                            <th>Bytes Vld</th>
+                            <th>Secd</th>
+                        </tr>
+                    </thead>
+                    <tbody id="load-queue-tbody">
+                    </tbody>
+                </table>
+
+                <h5 class="mt-4">Store Queue</h5>
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Entry #</th>
+                            <th>Data</th>
+                            <th>Addr 0</th>
+                        </tr>
+                    </thead>
+                    <tbody id="store-queue-tbody">
+                    </tbody>
+                </table>
+
+                <h5 class="mt-4">Physical Register File</h5>
+                <div id="registers">
+                </div>
+            </div>
+
+            <div class="col-sm-3">
+                <h5>Disassembly</h5>
+                <table id="insns-table">
+                    <tbody id="insns-tbody">
+                    </tbody>
+                </table>
+
+                <h5 class="mt-4">Last Retired Insns</h5>
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Addr</th>
+                            <th>Inst</th>
+                            <th>Age</th>
+                        </tr>
+                    </thead>
+                    <tbody id="retire-tbody">
+                    </tbody>
+                </table>
+
+                <h5 class="mt-4">Load-Store Issue Queue</h5>
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Entry #</th>
+                            <th>PC</th>
+                            <th>Dst Preg</th>
+                            <th>Src Preg</th>
+                        </tr>
+                    </thead>
+                    <tbody id="lsiq-tbody">
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="col-sm-3" id="col-progcode">
+
+                <h5>Internal Buffers</h5>
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Val</th>
+                        </tr>
+                    </thead>
+                    <tbody id="bufs-tbody">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+</body>
+</html>
+

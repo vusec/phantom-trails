@@ -20,7 +20,8 @@ augmenting/reproducing produced samples on real hardware such as the
 |-- README.md
 |-- shell.sh          # Run to get a shell in the contianer
 |-- sim-driver        # Driver binary code
-`-- utils             # User-runnable utility scripts
+|-- utils             # User-runnable utility scripts
+`-- viz               # Web-based trace visualizer 
 ```
 
 ## Building
