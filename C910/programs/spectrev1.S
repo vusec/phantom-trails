@@ -4,12 +4,13 @@
 // in-bound indexes then call it with an out of bounds index, generating a transient
 // load.
 
+#include "common.h"
+
 .equ TRAINING_ROUNDS, 2
 .equ ARR_SIZE, 0x10
 .equ IB_IDX, 0x4
 .equ OOB_IDX, 0x20
 .equ NON_POWER_OF_2, 6
-.equ UDATA, 0x6000
 
 .section .text.user
 .global U_mode_code
@@ -50,6 +51,10 @@ victim:
     // Branch not taken: dereference the address.
     lw t0, 0(t0)
     addi t0, t0, 0x1
+    nop
+    nop
+    nop
+    nop
 
 .align 4
 func_end:

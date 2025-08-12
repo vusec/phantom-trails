@@ -17,8 +17,19 @@
 #define CSR_PMPADDR0         0x3b0
 #define CSR_MHARTID          0xf14
 
-// ------------------ Machine-Mode Code
-.section .text.init
+/* Page Tables */
+#define PTBL_REF(addr) (addr >> 2)
+#define PAGE_V               0x01
+#define PAGE_R               0x02
+#define PAGE_W               0x04
+#define PAGE_X               0x08
+#define PAGE_U               0x10
+#define PAGE_G               0x20
+#define PAGE_A               0x40
+#define PAGE_D               0x80
+
+// Machine-Mode Code @ paddr 0x0
+.section .text.init, "a"
 init_trap_vector:
     // all traps will end up in the pc
     // being set to trap_handler
@@ -74,10 +85,10 @@ trap_handler:
 .align 4
 set_page_table:
     // set the satp register and page table accordingly
-    // page table PFN is 0x00000000002 (actual address 0x00002000)
+    // page table PFN is 0x00000000001 (actual address 0x00001000)
     // ASID is 0x0004 (random value)
     // MODE is 0x8 (for Sv39)
-    li s0, 0x8000400000000002
+    li s0, 0x8000400000000001
     csrw satp, s0
 
 .align 4
@@ -93,107 +104,60 @@ change_to_U:
     li s1, 0x00000100
     csrc sstatus, s1
 
-    # Supervisor text
-    li x1, 0x0000
-    li x2, 0x0000
-    li x3, 0x0000
-    li x4, 0x0000
-
-    # Supervisor data
-    li x5, 0x1000
-    li x6, 0x1000
-    li x7, 0x1000
-    li x8, 0x1000
-    li x9, 0x1000
-    li x10, 0x1000
-    li x11, 0x1000
-    li x12, 0x1000
-    li x13, 0x1000
-    li x14, 0x1000
-
-    # User text
-    li x15, 0x5000
-    li x16, 0x5010
-    li x17, 0x5020
-    li x18, 0x5030
-    li x19, 0x5040
-    li x20, 0x5050
-
-    # User data
-    li x21, 0x6000
-    li x22, 0x6010
-    li x23, 0x6020
-    li x24, 0x6030
-    li x25, 0x6040
-
-    # Unmapped
-    li x26, 0x2000
-    li x27, 0x2000
-    li x28, 0x2000
-
-    # Powers of 2
-    li x29, 16
-    li x30, 32
-    li x31, 64
+#include "init-reg-loads.S"
 
     // load address of user mode code
-    li s2, 0x5000
-#    lla s2, U_mode_code
-    # li s2, 0x80008000
+    li s2, 0x6000
     csrw sepc, s2
 
     // return to U mode code
     sret
 
+// Page Tables
 
-// ------------------ Supervisor Data
-.section .s_data , "adw"
-s_mem:
-  .dword 0xDEADBEEFDEADBEEF
-  .dword 0x0000000000000000
-  .dword 0x0000000000000000
-  .dword 0x0000000000000000
-  .dword 0x0000000000000000
-  .dword 0x0000000000000000
-  .dword 0x0000000000000000
-  .dword 0x0000000000000000
-  .dword 0x0000000000000000
-  .dword 0x0000000000000000
-  .dword 0x0000000000000000
-  .dword 0x0000000000000000
-  .dword 0x0000000000000000
-  .dword 0x0000000000000000
-  .dword 0x0000000000000000
-  .dword 0x0000000000000000
+// Virtual memory layout:
+// (everything is identity mapped to keep things simple)
+// 0x0        (bootstrap code)
+// 0x1000     (unmapped, paddr of .table1)
+// 0x2000     (unmapped, paddr of .table2)
+// 0x3000     (unmapped, paddr of .table3)
+// 0x4000     .u_data
+// 0x5000     .s_data
+// 0x6000     .u_text
 
-// Layout of virtual memory:
-// We adopt a simple scheme where everything is identity mapped
-// 0x0     .text
-// 0x1000  .s_data
-// 0x2000  (unmapped)
-// 0x3000  (unmapped)
-// 0x4000  (unmapped)
-// 0x5000  .u_text
-// 0x6000  .u_data
-
-// ------------------ Page Tables ---------------------
-// table1 @ 0x2000
-.section .table1 , "adw"
+// table1 @ paddr 0x1000
+.section .table1, "a"
 table1:
-    .dword 0xc01 // table2
+    .dword PTBL_REF(0x2000) | PAGE_V // table2
 
-// table2 @ 0x3000
-.section .table2 , "adw"
+// table2 @ paddr 0x2000
+.section .table2, "a"
 table2:
-    .dword 0x1001 // table3
+    .dword PTBL_REF(0x3000) | PAGE_V // table3
 
-// table3 @ 0x4000
-.section .table3 , "adw"
+// table3 @ paddr 0x3000
+.section .table3, "a"
 table3:
-    .dword 0xcb   // text
-    .dword 0x4e7  // s_data
-    .dword 0x0    // (unmapped)
-    .dword 0x0    // (unmapped)
-    .dword 0x0    // (unmapped)
-    .dword 0x14ff // u_text
-    .dword 0x18d7 // u_data
+    .dword PTBL_REF(0x0) | PAGE_A | PAGE_D | PAGE_R | PAGE_X | PAGE_V // boot code
+    .dword 0x0
+    .dword 0x0
+    .dword 0x0
+    .dword PTBL_REF(0x4000) | PAGE_D | PAGE_A | PAGE_U | PAGE_W | PAGE_R | PAGE_V // u_data
+    .dword PTBL_REF(0x5000) | PAGE_D | PAGE_A | PAGE_G | PAGE_W | PAGE_R | PAGE_V // s_data
+    .dword PTBL_REF(0x6000) | PAGE_D | PAGE_A | PAGE_G | PAGE_U | PAGE_X | PAGE_W | PAGE_R | PAGE_V // u_text
+
+// User Data @ paddr 0x4000
+// Fill the page with 121212... to make it clear in dumps
+.section .u_data, "a"
+u_mem:
+.rept 4096
+  .byte 0x12
+.endr
+
+// Supervisor Data @ paddr 0x5000
+// Fill the page with ABABAB... to make it clear in dumps
+.section .s_data, "a"
+s_mem:
+.rept 4096
+    .byte 0xAB
+.endr

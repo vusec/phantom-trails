@@ -32,6 +32,8 @@ class SimWrapper {
 
     unsigned loadInstructionsFromFile(std::string path);
 
+    void untaintIcache();
+
     void step();
 
     /// The top module--This is public to allow the simulation loop to inspect all

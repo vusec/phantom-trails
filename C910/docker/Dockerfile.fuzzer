@@ -35,11 +35,14 @@ RUN bash -x /build-scripts/build-driver.sh
 
 # Build bootstrap code
 COPY C910/programs programs
-RUN cd programs; make init.bin
+RUN cd programs; make
 
 # Copy input generation scripts
 COPY /C910/build-scripts/setup-inputs.sh /build-scripts/setup-inputs.sh
 RUN bash /build-scripts/setup-inputs.sh
+
+# Copy augmentation utilities
+COPY C910/augmentation /fuzz/augmentation
 
 # Copy actual fuzz script and associated utilities
 COPY C910/utils/ /fuzz/

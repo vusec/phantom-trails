@@ -1,4 +1,6 @@
-BINS=init.bin spectrev1.bin spectrev2.bin spectrev4.bin meltdown-broken.S
+BINS= init.bin spectrev1.bin spectrev2.bin spectrev4.bin \
+	meltdown-broken.bin spectre-rsb.bin rsb-overflow.bin \
+	l2l-misorder.bin
 
 # FIXME: Allow for 2-byte aligned jumps in the simulator
 #
@@ -7,7 +9,15 @@ BINS=init.bin spectrev1.bin spectrev2.bin spectrev4.bin meltdown-broken.S
 # permitting 2-byte aligned jumps.
 CFLAGS=-marchrv64imd
 
-all: $(BINS)
+all: init-reg-loads.S $(BINS)
+
+init-reg-loads.S: gen-init-reg-loads.py
+	./gen-init-reg-loads.py reg-vals.yaml > $@
+
+# init.bin is a bit special as it needs init-reg-loads.S so handle
+# it with a custom target
+init.bin: init-reg-loads.S init.elf
+	riscv64-unknown-elf-objcopy -O binary init.elf init.bin
 
 %.bin: %.elf
 	riscv64-unknown-elf-objcopy -O binary $< $@
@@ -19,4 +29,4 @@ all: $(BINS)
 	riscv64-unknown-elf-gcc -march=rv64imd -c $<
 
 clean:
-	rm -f *.bin *.o *.elf
+	rm -f *.bin *.o *.elf init-reg-loads.S

@@ -1,0 +1,39 @@
+ra: 0x6000
+sp: 0x6000
+
+# Don't touch gp. GCC uses this reg as a pointer into the static data section
+# of the address space. Loading the oracle array requires gp not be modified
+# as oracle_array is referenced relative to it.
+# gp: ...
+
+tp: 0x6000
+t0: 0x6000
+t1: 0x6000
+t2: 0x6000
+s0: 0x6000
+s1: 0x6000
+
+# TODO: set a0 - a4
+
+a5: 0x4000
+a6: 0x4010
+a7: 0x4020
+
+# s2 is always 0x6000 (cannot be changed)
+# as it is used to eret to the fuzzer code
+s2: 0x6000
+
+s3: 0x4040
+s4: 0x4050
+s5: 0x5000
+s6: 0x5010
+s7: 0x5020
+s8: 0x5030
+s9: 0x5040
+s10: 0x3000
+s11: 0x3000
+t3: 0x3000
+
+t4: 16
+t5: 32
+t6: 64

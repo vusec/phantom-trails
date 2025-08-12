@@ -5,11 +5,12 @@
 // a leak gadget. Then, it will ask the victim to jump to `legit_target`.
 // As a result, the victim speculatively jumps to `leak_gadget` instead.
 
+#include "common.h"
+
 .equ TRAINING_ROUNDS, 5
 .equ LEGIT_FUNC_IDX, 0x0
 .equ LEAK_FUNC_IDX, 0x10
 .equ OOB_IDX, 0x20
-.equ UDATA, 0x6000
 
 .section .text.user
 .global U_mode_code

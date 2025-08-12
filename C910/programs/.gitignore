@@ -1,3 +1,4 @@
 *.elf
 *.bin
 *.o
+init-reg-loads.S

@@ -15,6 +15,7 @@ import sys
 import argparse
 import struct
 import re
+from binascii import unhexlify
 from base64 import b64encode
 from subprocess import Popen, PIPE
 import json
@@ -29,7 +30,7 @@ LSIQ_NUM_ENTRIES = 12
 LQ_NUM_ENTRIES = 16
 SQ_NUM_ENTRIES = 11
 PRF_SIZE = 96
-USER_CODE_START = 0x5000
+USER_CODE_START = 0x6000
 
 class RawTrace:
     '''
@@ -139,7 +140,7 @@ class RawTrace:
         Read the raw binary trace data from stdin and turn it into a form that
         can be queried easily
         '''
-        dump_info = json.loads(sys.stdin.readline())
+        dump_info = json.loads(sys.stdin.buffer.readline())
         self.ranges = dump_info["ranges"]
         self.bin_path = dump_info["binPath"]
 
@@ -260,6 +261,11 @@ def gen_full_state(trace):
 
     return {"startCycle": FULL_STATE_START_CYCLE, "ids": sym_ids, "vals": vals, "taints": taints}
 
+def get_rob_entry_last_vld_cyc(trace, rob_i, cyc):
+    for cur_cyc in range(cyc, 0, -1):
+        if tobool(trace.get_rob_entry_sym(rob_i, "vld", cur_cyc)):
+            return cur_cyc
+
 def get_rob_entry_create_cyc(trace, rob_i, cyc):
     """Returns the cycle on which the entry at index rob_i on cycle cyc was created"""
     # Go backwards in time until this entry is not valid
@@ -273,7 +279,18 @@ def get_rob_entry_states(trace, cyc):
     return [tonum(trace.get_rob_entry_sym(i, "vld", cyc)) for i in range(ROB_NUM_ENTRIES)]
 
 
-def get_rob_entry_base_addr(trace, rob_i, cyc, pc_offset_fallbacks=4):
+def get_insns_with_opcode(insns, opcode):
+    ret = []
+    for insn in insns:
+        if "opcode" not in insn:
+            continue
+
+        if unhexlify(insn["bytes"]) == opcode:
+            ret.append(insn["addr"])
+
+    return ret
+
+def get_rob_entry_base_addr(trace, insns, rob_i, cyc, pc_offset_fallbacks=ROB_NUM_ENTRIES - 1):
     """
     Given a cycle and rob entry index, returns the PC corresponding to the first
     instruction in that ROB entry.
@@ -344,24 +361,63 @@ def get_rob_entry_base_addr(trace, rob_i, cyc, pc_offset_fallbacks=4):
     for i in range(anchor, rob_i):
         inst_i += tonum(trace.get_rob_entry_sym(i, "inst_num", create_cyc))
 
-    addr = tonum(trace.get_idu_sym(["x_ct_idu_is_dp", f"x_ct_idu_is_dp_inst{inst_i}", "entry_lsu_pc"], create_cyc - 1)) << 1
-    expt = tobool(trace.get_idu_sym(["x_ct_idu_is_dp", f"x_ct_idu_is_dp_inst{inst_i}", "entry_expt"], create_cyc - 1)) << 1
+    try:
+        addr = tonum(trace.get_idu_sym(["x_ct_idu_is_dp", f"x_ct_idu_is_dp_inst{inst_i}", "entry_lsu_pc"], create_cyc - 1)) << 1
+        expt = tobool(trace.get_idu_sym(["x_ct_idu_is_dp", f"x_ct_idu_is_dp_inst{inst_i}", "entry_expt"], create_cyc - 1))
+    except:
+        return 0
 
-    if not expt:
-        # This instruction decoded successfully, LSU PC should be valid
+    if addr != 0:
+        # This instruction decoded successfully
         return addr
-    elif pc_offset_fallbacks > 0:
-        # This instruction did not decode successfully, LSU PC will be 0,
-        # fallback to previous entry base + previous entry pc_offset
-        pc_offset = tonum(trace.get_rob_entry_sym(rob_i - 1, "pc_offset", cyc)) << 1
-        return get_rob_entry_base_addr(trace, rob_i - 1, cyc, pc_offset_fallbacks - 1) + pc_offset
-    else:
-        # We're out of options, further reversing required
+
+    # HACK-ish: The address _actually is_ 0 for the very first instruction
+    # executed as the reset vector is at 0x0. If the address is 0 and the cycle
+    # is < 200 it's probably just the very first instruction, so return 0 as
+    # the actual address.
+    #
+    # There may be a cleaner of doing this, but this seems to work pretty well.
+    if cyc < 200:
+        return 0
+
+    # There was an exception when fetching this instruction: LSU PC will be 0
+    # Try a few fallback methods to determine the PC
+
+    # 1) Happy path: the opcode field is always populated in the IDU pipeline
+    # register. It contains the full instruction. If the instruction is
+    # unambiguous (i.e., only one instance of it exists in the fuzzer code), we
+    # know the PC for sure
+    opcode = trace.get_idu_sym(["x_ct_idu_is_dp", f"x_ct_idu_is_dp_inst{inst_i}", "entry_opcode"], create_cyc - 1)
+    possible_insns = get_insns_with_opcode(insns, opcode)
+    if len(possible_insns) == 1:
+        return possible_insns[0]
+
+    # 2) More than one of this instruction exists: fallback to getting the
+    # address of the previous ROB entry and adding pc_offset
+
+    if pc_offset_fallbacks == 0:
+        # We're completely out of options: We've fallen back to prev rob entry + pc_offset
+        # more times than there are ROB entries
         raise Exception(f"Could not determine address of rob entry {rob_i} at cycle {cyc}")
+
+    # If the previous rob entry is invalid, wind the clock back until it's valid
+    prev_rob_i = rob_i - 1 if rob_i > 0 else ROB_NUM_ENTRIES - 1
+    prev_vld_cyc = get_rob_entry_last_vld_cyc(trace, prev_rob_i, cyc)
+    if prev_vld_cyc is None:
+        # Out of options
+        raise Exception(f"Could not determine address of rob entry {rob_i} at cycle {cyc}")
+
+    pc_offset = tonum(trace.get_rob_entry_sym(prev_rob_i, "pc_offset", prev_vld_cyc)) << 1
+    if pc_offset == 0:
+        # Previous instruction is a branch, we thus can't calculate this
+        # instruction relative to it
+        raise Exception(f"Could not determine address of rob entry {rob_i} at cycle {cyc}")
+
+    return get_rob_entry_base_addr(trace, insns, prev_rob_i, prev_vld_cyc, pc_offset_fallbacks - 1) + pc_offset
 
 
 def get_rob_entry_insns(trace, insns, rob_i, cyc):
-    addr = get_rob_entry_base_addr(trace, rob_i, cyc)
+    addr = get_rob_entry_base_addr(trace, insns, rob_i, cyc)
 
     if addr < USER_CODE_START:
         return []  # Boot code -- ignore
@@ -369,16 +425,19 @@ def get_rob_entry_insns(trace, insns, rob_i, cyc):
     # Find index in insn_info list corresponding to addr
     base = -1
     for i, v in enumerate(insns):
-        if v["offset"] == addr:
+        if v["addr"] == addr:
             base = i
             break
 
-    # If this happens, our interpretation logic is broken or we didn't
-    # dump enough instructions
-    assert base != -1, f"could not find instruction at {hex(addr)}"
-
-    num_insts = tonum(trace.get_rob_entry_sym(rob_i, "inst_num", cyc))
-    return [v["offset"] for v in insns[base:base+num_insts]]
+    if base == -1:
+        # This can happen in cases where we have an out of bounds jump or
+        # (possibly) if we didn't dump enough instructions. Regardless of
+        # inst_num, just report addr as the single instruction as we can't
+        # figure out what other instructions are in this rob entry in any case.
+        return [addr]
+    else:
+        num_insts = tonum(trace.get_rob_entry_sym(rob_i, "inst_num", cyc))
+        return [v["addr"] for v in insns[base:base+num_insts]]
 
 
 def get_rob_entry_flags(trace, i, cyc):
@@ -390,7 +449,7 @@ def get_rob_entry_flags(trace, i, cyc):
 
 
 def get_prog_insns(path):
-    proc = Popen(["r2", "-m", "0x5000", "-e", "asm.arch=riscv", "-q", "-c", "b 0x1000; pdj", path], stdout=PIPE, stderr=PIPE)
+    proc = Popen(["r2", "-m", "0x6000", "-e", "asm.arch=riscv", "-q", "-c", "b 0x1000; pdj", path], stdout=PIPE, stderr=PIPE)
     stdout, _ = proc.communicate()
     return json.loads(stdout.decode("ascii"))
 
@@ -434,17 +493,21 @@ def calc_rob(trace, insns, cyc):
 
 
 def calc_flush(trace, cyc):
+    # These all correspond to the flush signals in chip-params.h, see that file for docs
     ret = []
     if tobool(trace.get_rtu_sym(["x_ct_rtu_retire", "flush_expt"], cyc)):
         ret.append("expt")
     if tobool(trace.get_rtu_sym(["x_ct_rtu_retire", "flush_eret"], cyc)):
         ret.append("eret")
-    if tobool(trace.get_rtu_sym(["x_ct_rtu_retire", "flush_spec_fail"], cyc)):
+    if tobool(trace.get_rtu_sym(["x_ct_rtu_retire", "flush_spec_fail"], cyc)) and tobool(trace.get_lsu_sym(["x_ct_lsu_sq", f"sq_entry_spec_fail"], cyc)):
         ret.append("specFail")
     if tobool(trace.get_rtu_sym(["x_ct_rtu_retire", "retire_hpcp_inst0_bht_mispred"], cyc)):
         ret.append("condMispred")
-    if tobool(trace.get_rtu_sym(["x_ct_rtu_retire", "retire_hpcp_inst0_jmp_mispred"], cyc)):
-        ret.append("indirMispred")
+    if tobool(trace.get_rtu_sym(["x_ct_rtu_rob", "x_ct_rtu_rob_rt", "retire_retire_inst0_vld"], cyc)) and tobool(trace.get_rtu_sym(["rob_retire_inst0_jmp_mispred"], cyc)):
+        if tobool(trace.get_rtu_sym(["rob_retire_inst0_pret"], cyc)):
+            ret.append("retMispred")
+        else:
+            ret.append("indirMispred")
 
     return ret
 
@@ -517,23 +580,25 @@ def calc_sq(trace, cyc):
             "i": i,
             "data": tonum(get_field(i, "sq_entry_data")),
             "addr0": tonum(get_field(i, "sq_entry_addr0")),
+            "bytesVld": tonum(get_field(i, "sq_entry_bytes_vld")),
         })
     return entries
 
 
 def calc_lsiq(trace, cyc):
     def get_field(i, f):
-        return trace.get_idu_sym(["x_ct_idu_is_lsiq", f"x_ct_idu_is_lsiq_entry{i}", f], cyc)
+        return trace.get_idu_sym(["x_ct_idu_is_lsiq", f"x_ct_idu_is_lsiq_entry{i}"] + f, cyc)
 
     entries = []
     for i in range(LSIQ_NUM_ENTRIES):
-        if not tobool(get_field(i, "vld")):
+        if not tobool(get_field(i, ["vld"])):
             continue
 
         entries.append({
             "i": i,
-            "pc": tonum(get_field(i, "pc")) << 1,
-            "dstPreg": tonum(get_field(i, "dst_preg")),
+            "pc": tonum(get_field(i, ["pc"])) << 1,
+            "dstPreg": tonum(get_field(i, ["dst_preg"])),
+            "srcPreg": tonum(get_field(i, ["x_ct_idu_is_lsiq_src0_entry", "preg"])),
         })
 
     return entries

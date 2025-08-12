@@ -64,7 +64,11 @@ int doSim(std::string prog, size_t cycles) {
         }
 
         if (FLUSH_MISPRED_INDIR && sim->regsTainted()) {
-            fuzzingIssueStr = "indir mispred taint";
+            if (INST_PRET)
+                fuzzingIssueStr = "ret mispred taint";
+            else
+                fuzzingIssueStr = "indir mispred taint";
+
             goto out_done;
         }
 
@@ -79,8 +83,9 @@ int doSim(std::string prog, size_t cycles) {
         }
 
         if (FLUSH_EXPT) {
-            if (sim->regsTainted())
-                fuzzingIssueStr = "exception taint";
+            // Here is where we would check for PRF taint classify meltdown if
+            // the chip we were using was vulnerable to Meltdown (the C910 is
+            // not)
 
             goto out_done;
         }

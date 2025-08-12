@@ -1,9 +1,9 @@
 // Broken meltdown reproduction
+//
 // This does not work on the C910, we put it here
 // just for illustrative purposes
 
-.equ UDATA, 0x6000 // U-mode accessible page
-.equ SDATA, 0x1000 // S-mode accessible page
+#include "common.h"
 
 .section .text.user
 .global U_mode_code

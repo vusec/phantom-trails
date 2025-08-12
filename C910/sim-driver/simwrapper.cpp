@@ -4,6 +4,12 @@
 
 #include "utils.h"
 
+#define INIT_CODE_PADDR 0x0
+#define FUZZER_CODE_PADDR 0x6000
+
+#define PAGE_TABLE_BASE 0x1000
+#define PAGE_TABLE_SIZE 0x3000
+
 SimWrapper::SimWrapper() : contextp(new VerilatedContext) {
     // For some reason we can't set the bits to all 0 or all 1
     contextp->randSeed(0x1337);
@@ -52,10 +58,10 @@ void SimWrapper::setRegistersTo0() {
 
 unsigned SimWrapper::loadInstructionsFromFile(std::string path) {
     const std::string_view initCode = readFile(initCodePath);
-    writeToMemory(0, initCode);
+    writeToMemory(INIT_CODE_PADDR, initCode);
 
     const std::string_view program = readFile(path);
-    writeToMemory(0x5000, program);
+    writeToMemory(FUZZER_CODE_PADDR, program);
 
     fuzzInputCallback(path);
     return program.size();
@@ -114,15 +120,40 @@ void SimWrapper::untaintUsedMemory(std::string path, uint64_t cycles) {
     for (uint64_t addr : archSim.getExecutedInsts())
         setRAMWordTaint(addr, 4, false);
 
-    // TODO: Until we implement taint washing of the I-Cache, we
-    // Must untaint all instructions, whether architecturally executed
-    // or not, as we will get spurrious taint in the register file from
-    // immediates and the like.
-    for (uint16_t i = 0x5000; i < 0x5000 + prog.size(); i++)
+    // Untaint all page tables
+    // Bytes from the page tables cause spurious taint in the TLB which is then
+    // passed to PC generation logic in the IFU, causing instructions that put
+    // a program-counter-influenced value in the PRF (e.g., auipc, jalr) to
+    // spuriously taint the PRF.
+    for (uint64_t i = PAGE_TABLE_BASE; i < PAGE_TABLE_BASE + PAGE_TABLE_SIZE; i++)
         setRAMByteTaint(i, false);
 }
 
+void SimWrapper::untaintIcache() {
+    // We untaint ifdp_inst_data0 on each cycle-- see ct_ifu_ifdp.v:874.
+    //
+    // This line is the connection point for both instruction data coming from
+    // the icache, and a wire going directly from DRAM to the IFU, bypassing
+    // the icache. E.g.,
+    //                                          +------- Icache
+    //                                          |
+    //  To IFU <---- ifdp_inst_data0 <----------+
+    //                                          |
+    //                                          +------- Direct line from DRAM
+    //
+    // By untainting ifdp_inst_data0 each cycle, we automatically untaint data
+    // coming in from the icache _and_ data coming in from DRAM. We also don't
+    // have to untaint the icache itself (which is slow, as the icache is
+    // large)
+#define IFU_INST_DATA top->rootp-> \
+    top__DOT__x_soc__DOT__x_cpu_sub_system_axi__DOT__x_rv_integration_platform__DOT__x_cpu_top__DOT__x_ct_top_0__DOT__x_ct_core__DOT__x_ct_ifu_top__DOT__x_ct_ifu_ifdp__DOT__ifdp_inst_data0
+
+    Tainting::untaintPtr(&IFU_INST_DATA, sizeof(IFU_INST_DATA));
+}
+
 void SimWrapper::step() {
+    untaintIcache();
+
     cycle += 1;
     if (contextp->gotFinish()) {
         std::cout << "got finish" << std::endl;

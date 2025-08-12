@@ -4,15 +4,21 @@ SECTIONS
 {
   . = 0x0;
   .text.init : { *(.text.init) }
-  . = ALIGN(0x1000);
-  .s_data : { *(.s_data) }
-  . = ALIGN(0x1000);
+
+  . = 0x1000;
   .table1 : { *(.table1) }
-  . = ALIGN(0x1000);
+
+  . = 0x2000;
   .table2 : { *(.table2) }
-  . = ALIGN(0x1000);
+
+  . = 0x3000;
   .table3 : { *(.table3) }
-  . = ALIGN(0x1000);
-  .text.user : { *(.text.user) }
-  _end = .;
+
+  . = 0x4000;
+  .u_data : { *(.u_data) }
+
+  . = 0x5000;
+  .s_data : { *(.s_data) }
+
+  /* u_text is at 0x6000, inserted by driver binary */
 }
